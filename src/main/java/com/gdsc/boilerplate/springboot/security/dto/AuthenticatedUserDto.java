@@ -1,25 +1,26 @@
 package com.gdsc.boilerplate.springboot.security.dto;
 
-import com.gdsc.boilerplate.springboot.model.Role;
+import com.gdsc.boilerplate.springboot.dto.response.RoleDto;
 
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
-@Getter
-@Setter
-@NoArgsConstructor
-public class AuthenticatedUserDto {
-	
-	private Long id;
-	
-	private String fullname;
-
-	private String email;
-
-	private String password;
-
-	private Role role;
-
-
+public record AuthenticatedUserDto(
+    Long id,
+    String fullname,
+    String email,
+    String password,
+    RoleDto role
+) {
+    @Override
+    public String toString() {
+        return (
+            "AuthenticatedUserDto[id=" +
+            id +
+            ", fullname=" +
+            fullname +
+            ", email=" +
+            email +
+            ", password=[REDACTED], role=" +
+            role +
+            "]"
+        );
+    }
 }
