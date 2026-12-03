@@ -1,30 +1,24 @@
 package com.gdsc.boilerplate.springboot.dto.request;
 
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.annotation.JsonNaming;
-import lombok.Getter;
-import lombok.Setter;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
 
-import javax.validation.constraints.NotBlank;
-import javax.validation.constraints.NotNull;
-
-@Getter
-@Setter
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-public class CreateOrderRequest {
-
-  @NotBlank(message = "customer_name_not_blank")
-  private String customerName;
-
-  @NotBlank(message = "customer_phone_not_blank")
-  private String customerPhone;
-
-  @NotNull(message = "amount_not_null")
-  private Long amount;
-
-  @NotBlank(message = "currency_not_blank")
-  private String currency;
-
-  @NotNull(message = "payment_method_id_not_null")
-  private Long paymentMethodId;
+public record CreateOrderRequest(
+    @NotBlank(message = "customer_name_not_blank") @JsonProperty("customer_name") String customerName,
+    @NotBlank(message = "customer_phone_not_blank") @JsonProperty("customer_phone") String customerPhone,
+    @NotNull(message = "amount_not_null")
+    @Min(value = 1000, message = "amount_out_of_range")
+    @Max(value = 50000000, message = "amount_out_of_range") Long amount,
+    @NotBlank(message = "currency_not_blank") String currency,
+    @NotNull(message = "payment_method_id_not_null") @JsonProperty("payment_method_id") Long paymentMethodId) {
+  @Override
+  public String toString() {
+    return "CreateOrderRequest[amount=" + amount + ", currency=" + currency + ", paymentMethodId=" + paymentMethodId + "]";
+  }
 }
