@@ -1,0 +1,68 @@
+spring:
+  threads:
+    virtual:
+      enabled: ${VIRTUAL_THREADS_ENABLED:true}
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_DB_SERVER_ADDRESS:localhost}:${POSTGRES_DB_SERVER_PORT:${POSTGRES_HOST_PORT:5432}}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+    version: OPENAPI_3_0
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+    path: /api-docs
+  show-actuator: true
+  paths-to-match: /**
+  override-with-generic-response: false
+  default-produces-media-type: application/json
+  packages-to-scan: com.gdsc.boilerplate.springboot
+
+management:
+  endpoint:
+    health:
+      show-details: never
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  level:
+    org.springframework: INFO
+    com.gdsc.boilerplate.springboot: INFO
+
+jwt:
+  issuer: ${JWT_ISSUER:}
+  secretKey: ${JWT_SECRET:}
+  expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
+
+swagger:
+  contact-name: GDSC DUT
+  contact-mail: dsc.dut@gmail.com
+  contact-url: https://gdsc.community.dev/
+  app-name: Spring Boot Boilerplate Project
+  app-description: "Spring Boot Boilerplate is a starter kit. This project includes : Spring Boot(4.2.0), Spring Data JPA, Spring Validation, Spring Security + JWT Token, PostgreSQL, Mapstruct, Lombok, Swagger"
+  app-version: 1.0.0
+  app-license-url: https://www.apache.org/licenses/LICENSE-2.0.html
+  app-license: Apache 2.0
+
+payment:
+  # Checkout routes are registered only when MoMo is enabled.
+  momo:
+    enabled: ${MOMO_ENABLED:false}
+    base-url: ${MOMO_BASE_URL:}
+    partner-code: ${MOMO_PARTNER_CODE:}
+    access-key: ${MOMO_ACCESS_KEY:}
+    secret-key: ${MOMO_SECRET_KEY:}
+    return-url: ${MOMO_RETURN_URL:}
+    notify-url: ${MOMO_NOTIFY_URL:}
+    order-info: ${MOMO_ORDER_INFO:Order payment}
+    connect-timeout: ${MOMO_CONNECT_TIMEOUT:5s}
+    read-timeout: ${MOMO_READ_TIMEOUT:30s}
