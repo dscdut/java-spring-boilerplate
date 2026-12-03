@@ -5,11 +5,10 @@ import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
-import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.Getter;
 import lombok.Setter;
-import org.springdoc.core.customizers.OpenApiCustomiser;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -50,13 +49,11 @@ public class SwaggerConfiguration {
 		final OpenAPI openAPI = new OpenAPI();
 		openAPI.setInfo(apiInformation);
 		openAPI.setComponents(components);
-		openAPI.addSecurityItem(new SecurityRequirement().addList(schemeName));
-
 		return openAPI;
 	}
 
 	@Bean
-	public OpenApiCustomiser customizeOpenAPI() {
+	public OpenApiCustomizer customizeOpenAPI() {
 		return openApi -> {
 			openApi.getComponents().getSchemas().values().forEach(schema -> {
 				if (schema instanceof io.swagger.v3.oas.models.media.Schema) {
