@@ -1,86 +1,140 @@
 package com.gdsc.boilerplate.springboot.controller;
 
-import com.gdsc.boilerplate.springboot.exceptions.*;
 import com.gdsc.boilerplate.springboot.dto.request.UpdateUserRequest;
+import com.gdsc.boilerplate.springboot.dto.response.ApiResponse;
 import com.gdsc.boilerplate.springboot.dto.response.UpdateUserResponse;
+import com.gdsc.boilerplate.springboot.exceptions.ApiErrorResponse;
 import com.gdsc.boilerplate.springboot.service.UserService;
-import com.gdsc.boilerplate.springboot.utils.ExceptionMessageAccessor;
-import com.gdsc.boilerplate.springboot.utils.ValidationMessageAccessor;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.validation.BindingResult;
-import org.springframework.validation.ObjectError;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
-
-import javax.validation.Valid;
-import javax.validation.constraints.Positive;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
 @Validated
-@Slf4j
 @RequestMapping("/admin")
+@SecurityRequirement(name = "bearerAuth")
 public class Admin {
 
-    final private UserService userService;
+    private final UserService userService;
 
-    final private ExceptionMessageAccessor accessor;
-
-    final private ValidationMessageAccessor validationMessageAccessor;
-
-    @DeleteMapping(value="/users/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<?> deleteUser(@PathVariable @Positive(message = "{user_id_invalid}")  String id)  {
-
-        final Long idLong = Long.parseLong(id);
+    @DeleteMapping(
+        value = "/users/{id}",
+        produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "204",
+            description = "User deleted"
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "Invalid user id",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "401",
+            description = "Authentication required",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Forbidden",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "404",
+            description = "User not found",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+    })
+    public ResponseEntity<Void> deleteUser(
+        @PathVariable @Positive(message = "{user_id_invalid}") Long id
+    ) {
+        final Long idLong = id;
         userService.deleteUserById(idLong);
 
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 
+    @PutMapping(
+        value = "/users/{id}",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
+        produces = MediaType.APPLICATION_JSON_VALUE
+    )
+    @ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "User updated"
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "Invalid request",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "401",
+            description = "Authentication required",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Forbidden",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "404",
+            description = "User not found",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "409",
+            description = "Email already exists",
+            content = @Content(
+                schema = @Schema(implementation = ApiErrorResponse.class)
+            )
+        ),
+    })
+    public ResponseEntity<ApiResponse<UpdateUserResponse>> updateUser(
+        @PathVariable @Positive(message = "{user_id_invalid}") Long id,
+        @Valid @RequestBody UpdateUserRequest updateUserRequest
+    ) {
+        final Long idLong = id;
+        final UpdateUserResponse updateUserResponse = userService.updateUser(
+            idLong,
+            updateUserRequest
+        );
 
-    @PutMapping(value = "/users/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<UpdateUserResponse> updateUser(@PathVariable @Positive(message = "{user_id_invalid}") String id,
-                                                         @Valid @RequestBody UpdateUserRequest updateUserRequest,  BindingResult bindingResult) {
-        if (bindingResult.hasFieldErrors("id")) {
-            bindingResult.addError(new ObjectError("id", validationMessageAccessor.getMessage(null, "user_id_invalid")));
-        }
-
-        final Long idLong = Long.parseLong(id);
-        final UpdateUserResponse updateUserResponse = userService.updateUser(idLong, updateUserRequest);
-
-        return ResponseEntity.ok(updateUserResponse);
-
-    }
-
-    @ExceptionHandler(UserIdNotExistsException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    ResponseEntity<ApiExceptionResponse> handleUserIdNotExistsException(UserIdNotExistsException exception) {
-        final ApiExceptionResponse response = new ApiExceptionResponse(ExceptionConstants.USER_ID_NOT_EXISTS.getCode(),
-                accessor.getMessage(null, ExceptionConstants.USER_ID_NOT_EXISTS.getMessageName()));
-        log.warn("UserIdNotExistsException: {}", response.getMessage());
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-    }
-
-    @ExceptionHandler(RoleIdNotExistsException.class)
-    @ResponseStatus(HttpStatus.NOT_FOUND)
-    ResponseEntity<ApiExceptionResponse> handleRoleIdNotExistsException(RoleIdNotExistsException exception) {
-        final ApiExceptionResponse response = new ApiExceptionResponse(ExceptionConstants.ROLE_ID_NOT_EXISTS.getCode(),
-                accessor.getMessage(null, ExceptionConstants.ROLE_ID_NOT_EXISTS.getMessageName()));
-        log.warn("UserIdNotExistsException: {}", response.getMessage());
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-    }
-
-    @ExceptionHandler(AccessDeniedException.class)
-    @ResponseStatus(HttpStatus.FORBIDDEN)
-    ResponseEntity<ApiExceptionResponse> handleAccessDeniedException(AccessDeniedException exception) {
-        final ApiExceptionResponse response = new ApiExceptionResponse(ExceptionConstants.ADMIN_UNAUTHORIZED.getCode(),
-                accessor.getMessage(null, ExceptionConstants.ADMIN_UNAUTHORIZED.getMessageName()));
-        log.warn("AccessDeniedException: {}", response.getMessage());
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
+        return ResponseEntity.ok(new ApiResponse<>(updateUserResponse));
     }
 }
