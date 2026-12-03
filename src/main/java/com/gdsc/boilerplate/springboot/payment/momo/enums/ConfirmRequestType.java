@@ -3,7 +3,6 @@ package com.gdsc.boilerplate.springboot.payment.momo.enums;
 import com.google.gson.annotations.SerializedName;
 
 public enum ConfirmRequestType {
-
     /**
      * The capture momo wallet.
      */
