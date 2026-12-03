@@ -15,7 +15,14 @@ public class PartnerInfo {
     private String notifyUrl;
     private String orderInfo;
 
-    public PartnerInfo(String partnerCode, String accessKey, String secretKey, String returnUrl, String notifyUrl, String orderInfo) {
+    public PartnerInfo(
+        String partnerCode,
+        String accessKey,
+        String secretKey,
+        String returnUrl,
+        String notifyUrl,
+        String orderInfo
+    ) {
         this.accessKey = accessKey;
         this.partnerCode = partnerCode;
         this.secretKey = secretKey;
@@ -24,7 +31,12 @@ public class PartnerInfo {
         this.orderInfo = orderInfo;
     }
 
-    public PartnerInfo(String partnerCode, String accessKey, String secretKey, String publicKey) {
+    public PartnerInfo(
+        String partnerCode,
+        String accessKey,
+        String secretKey,
+        String publicKey
+    ) {
         this.accessKey = accessKey;
         this.partnerCode = partnerCode;
         this.secretKey = secretKey;

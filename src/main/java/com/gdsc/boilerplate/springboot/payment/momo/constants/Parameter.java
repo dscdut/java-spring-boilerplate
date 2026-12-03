@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.payment.momo.constants;
 
 public class Parameter {
+
     public static String PARTNER_CODE = "partnerCode";
     public static String PARTNER_CLIENT_ID = "partnerClientId";
     public static String CALLBACK_TOKEN = "callbackToken";
