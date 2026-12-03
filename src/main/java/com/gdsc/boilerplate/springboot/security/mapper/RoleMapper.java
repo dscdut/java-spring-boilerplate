@@ -9,5 +9,5 @@ import org.mapstruct.factory.Mappers;
 public interface RoleMapper {
     RoleMapper INSTANCE = Mappers.getMapper(RoleMapper.class);
 
-    Role convertToRole(Long id,String name);
+    Role convertToRole(Long id, String name);
 }
