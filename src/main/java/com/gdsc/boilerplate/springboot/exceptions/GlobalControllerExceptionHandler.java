@@ -1,119 +1,241 @@
 package com.gdsc.boilerplate.springboot.exceptions;
 
-import java.util.ArrayList;
+import jakarta.validation.ConstraintViolationException;
+import java.util.Comparator;
 import java.util.List;
-
-import javax.validation.ConstraintViolation;
-import javax.validation.ConstraintViolationException;
-
-import org.apache.commons.lang3.exception.ExceptionUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.validation.FieldError;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import com.gdsc.boilerplate.springboot.utils.ExceptionMessageAccessor;
-
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 @Slf4j
 public class GlobalControllerExceptionHandler {
-	@Autowired
-	private ExceptionMessageAccessor accessor;
 
-	@ExceptionHandler(InternalServerException.class)
-	@ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-	public ResponseEntity<?> handleConversion(RuntimeException ex) {
-		final InternalExceptionResponse response = new InternalExceptionResponse(
-				ExceptionConstants.INTERNAL_SERVER_ERROR.getCode(),
-				accessor.getMessage(null, ExceptionConstants.INTERNAL_SERVER_ERROR.getMessageName()),
-				ExceptionUtils.getStackTrace(ex));
-		ex.printStackTrace();
-		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-	}
+    private static final Pattern CAMEL = Pattern.compile("([a-z0-9])([A-Z])");
 
-	@ExceptionHandler(value = { MethodArgumentNotValidException.class })
-	@ResponseStatus(HttpStatus.BAD_REQUEST)
-	public ResponseEntity<ValidationExceptionResponse> handleValidationExceptions(MethodArgumentNotValidException ex) {
-		List<String> errors = new ArrayList<String>();
-		for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-			errors.add(error.getDefaultMessage());
-		}
+    @ExceptionHandler({
+        MethodArgumentNotValidException.class,
+        ConstraintViolationException.class,
+    })
+    ResponseEntity<ApiErrorResponse> validation(Exception exception) {
+        List<ApiErrorResponse.Field> fields;
+        if (exception instanceof MethodArgumentNotValidException invalid) {
+            fields = invalid
+                .getBindingResult()
+                .getFieldErrors()
+                .stream()
+                .map(error ->
+                    new ApiErrorResponse.Field(
+                        wireName(error.getField()),
+                        fieldCode(error.getCode())
+                    )
+                )
+                .distinct()
+                .sorted(
+                    Comparator.comparing(
+                        ApiErrorResponse.Field::field
+                    ).thenComparing(ApiErrorResponse.Field::code)
+                )
+                .toList();
+        } else {
+            fields = ((ConstraintViolationException) exception)
+                .getConstraintViolations()
+                .stream()
+                .map(error ->
+                    new ApiErrorResponse.Field(
+                        wireName(
+                            error
+                                .getPropertyPath()
+                                .toString()
+                                .replaceAll("^.*\\.", "")
+                        ),
+                        fieldCode(
+                            error
+                                .getConstraintDescriptor()
+                                .getAnnotation()
+                                .annotationType()
+                                .getSimpleName()
+                        )
+                    )
+                )
+                .distinct()
+                .sorted(
+                    Comparator.comparing(
+                        ApiErrorResponse.Field::field
+                    ).thenComparing(ApiErrorResponse.Field::code)
+                )
+                .toList();
+        }
+        return response(
+            HttpStatus.BAD_REQUEST,
+            ApiErrorResponse.validation("Request validation failed", fields)
+        );
+    }
 
-		final ValidationExceptionResponse response = new ValidationExceptionResponse();
-		response.setError_code(ExceptionConstants.INVALID_SYNTAX.getCode());
-		response.setMessage(accessor.getMessage(null, ExceptionConstants.INVALID_SYNTAX.getMessageName()));
-		response.setDetails(errors);
-		log.warn("InvalidSyntaxException: {}", response.getMessage());
+    @ExceptionHandler({
+        InvalidAuthenticationException.class,
+        AuthenticationException.class,
+    })
+    ResponseEntity<ApiErrorResponse> unauthorized(Exception ex) {
+        return error(
+            HttpStatus.UNAUTHORIZED,
+            "UNAUTHORIZED",
+            "Authentication is required or invalid"
+        );
+    }
 
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-	}
+    @ExceptionHandler({
+        UserIdNotExistsException.class,
+        RoleIdNotExistsException.class,
+        OrderIdNotExistsException.class,
+        NotFoundException.class,
+    })
+    ResponseEntity<ApiErrorResponse> notFound(Exception ex) {
+        return error(
+            HttpStatus.NOT_FOUND,
+            "NOT_FOUND",
+            "The requested resource was not found"
+        );
+    }
 
-	@ExceptionHandler(ConstraintViolationException.class)
-	@ResponseStatus(HttpStatus.BAD_REQUEST)
-	public ResponseEntity<ValidationExceptionResponse> handleConstraintViolationException(
-			ConstraintViolationException ex) {
-		List<String> errors = new ArrayList<>();
-		for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
-			errors.add(violation.getMessage());
-		}
+    @ExceptionHandler(EmailAlreadyExistsException.class)
+    ResponseEntity<ApiErrorResponse> conflict(Exception ex) {
+        return error(
+            HttpStatus.CONFLICT,
+            "EMAIL_ALREADY_EXISTS",
+            "Email already exists"
+        );
+    }
 
-		final ValidationExceptionResponse response = new ValidationExceptionResponse();
-		response.setError_code(ExceptionConstants.INVALID_SYNTAX.getCode());
-		response.setMessage(accessor.getMessage(null, ExceptionConstants.INVALID_SYNTAX.getMessageName()));
-		response.setDetails(errors);
+    @ExceptionHandler(PaymentGatewayException.class)
+    ResponseEntity<ApiErrorResponse> upstream(PaymentGatewayException ex) {
+        var response = ResponseEntity.status(HttpStatus.BAD_GATEWAY);
+        if (ex.getLocalOrderId() != null) response.header(
+            HttpHeaders.LOCATION,
+            "/api/orders/payments/" + ex.getLocalOrderId() + "/capture"
+        );
+        return response.body(
+            ApiErrorResponse.of(
+                "PAYMENT_GATEWAY_ERROR",
+                "The upstream payment service could not complete the request"
+            )
+        );
+    }
 
-		log.warn("ConstraintViolationException: {}", response.getMessage());
+    @ExceptionHandler({
+        UnauthorizedAdminDeleteOtherAdminsException.class,
+        AccessDeniedException.class,
+    })
+    ResponseEntity<ApiErrorResponse> forbidden(Exception ex) {
+        return error(
+            HttpStatus.FORBIDDEN,
+            "FORBIDDEN",
+            "You do not have permission to perform this action"
+        );
+    }
 
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-	}
+    @ExceptionHandler(InvalidSyntaxException.class)
+    ResponseEntity<ApiErrorResponse> invalidSyntax(InvalidSyntaxException ex) {
+        return response(
+            HttpStatus.BAD_REQUEST,
+            ApiErrorResponse.validation(
+                "Request validation failed",
+                ex.getFields()
+            )
+        );
+    }
 
-	@ExceptionHandler(value = { InvalidSyntaxException.class })
-	@ResponseStatus(HttpStatus.BAD_REQUEST)
-	public ResponseEntity<ValidationExceptionResponse> handleInvalidSyntaxExceptions(InvalidSyntaxException ex) {
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<?> other(Exception ex) {
+        if (
+            ex instanceof HttpMessageNotReadableException ||
+            ex instanceof MethodArgumentTypeMismatchException
+        ) {
+            return error(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_REQUEST",
+                "Request is invalid"
+            );
+        }
+        if (ex instanceof ErrorResponse errorResponse) {
+            HttpStatus status = HttpStatus.valueOf(
+                errorResponse.getStatusCode().value()
+            );
+            String code = switch (status) {
+                case NOT_FOUND -> "NOT_FOUND";
+                case METHOD_NOT_ALLOWED -> "METHOD_NOT_ALLOWED";
+                case UNSUPPORTED_MEDIA_TYPE -> "UNSUPPORTED_MEDIA_TYPE";
+                case BAD_REQUEST -> "INVALID_REQUEST";
+                default -> "REQUEST_ERROR";
+            };
+            return response(
+                status,
+                errorResponse.getHeaders(),
+                ApiErrorResponse.of(code, status.getReasonPhrase())
+            );
+        }
+        log.error("Unhandled request failure", ex);
+        return error(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "INTERNAL_SERVER_ERROR",
+            "An unexpected error occurred"
+        );
+    }
 
-		final ValidationExceptionResponse response = new ValidationExceptionResponse();
-		response.setError_code(ExceptionConstants.INVALID_SYNTAX.getCode());
-		response.setMessage(accessor.getMessage(null, ExceptionConstants.INVALID_SYNTAX.getMessageName()));
-		response.setDetails(ex.getErrors());
-		log.warn("InvalidSyntaxException: {}", response.getMessage());
+    private ResponseEntity<ApiErrorResponse> error(
+        HttpStatus status,
+        String code,
+        String message
+    ) {
+        return response(status, ApiErrorResponse.of(code, message));
+    }
 
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-	}
+    private ResponseEntity<ApiErrorResponse> response(
+        HttpStatus status,
+        ApiErrorResponse body
+    ) {
+        return response(status, HttpHeaders.EMPTY, body);
+    }
 
-	@ExceptionHandler(EmailAlreadyExistsException.class)
-	@ResponseStatus(HttpStatus.CONFLICT)
-	ResponseEntity<ApiExceptionResponse> handleEmailAlreadyExistsException(EmailAlreadyExistsException exception) {
+    private ResponseEntity<ApiErrorResponse> response(
+        HttpStatus status,
+        HttpHeaders headers,
+        ApiErrorResponse body
+    ) {
+        return ResponseEntity.status(status).headers(headers).body(body);
+    }
 
-		final ApiExceptionResponse response = new ApiExceptionResponse(
-				ExceptionConstants.EMAIL_ALREADY_EXISTS.getCode(),
-				accessor.getMessage(null, ExceptionConstants.EMAIL_ALREADY_EXISTS.getMessageName()));
-		log.warn("EmailAlreadyExistsException: {}", response.getMessage());
-		return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
-	}
+    private static String wireName(String field) {
+        return CAMEL.matcher(field)
+            .replaceAll("$1_$2")
+            .toLowerCase(Locale.ROOT);
+    }
 
-
-	@ExceptionHandler(UnauthorizedAdminDeleteOtherAdminsException.class)
-	@ResponseStatus(HttpStatus.FORBIDDEN)
-	ResponseEntity<ApiExceptionResponse> handleForbiddenException(UnauthorizedAdminDeleteOtherAdminsException exception) {
-		ApiExceptionResponse response = new ApiExceptionResponse(
-				ExceptionConstants.UNAUTHORIZED_ADMIN_DELETE_OTHER_ADMINS.getCode(),
-				accessor.getMessage(null, ExceptionConstants.UNAUTHORIZED_ADMIN_DELETE_OTHER_ADMINS.getMessageName()));
-		log.warn("UnauthorizedAdminDeleteOtherAdminsException: {}", response.getMessage());
-		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
-	}
-
-  @ExceptionHandler(OrderIdNotExistsException.class)
-  @ResponseStatus(HttpStatus.NOT_FOUND)
-  ResponseEntity<ApiExceptionResponse> handleOrderIdNotExistsException(OrderIdNotExistsException exception) {
-    final ApiExceptionResponse response = new ApiExceptionResponse(ExceptionConstants.ORDER_ID_NOT_EXISTS.getCode(),
-            accessor.getMessage(null, ExceptionConstants.ORDER_ID_NOT_EXISTS.getMessageName()));
-    log.warn("OrderIdNotExistsException: {}", response.getMessage());
-    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-  }
+    private static String fieldCode(String constraint) {
+        if (constraint == null) return "INVALID";
+        return switch (constraint) {
+            case "NotBlank", "NotEmpty", "NotNull" -> "REQUIRED";
+            case "Email", "Pattern" -> "INVALID_FORMAT";
+            case
+                "Positive",
+                "PositiveOrZero",
+                "Min",
+                "Max",
+                "DecimalMin",
+                "DecimalMax" -> "OUT_OF_RANGE";
+            case "Size", "Length" -> "INVALID_LENGTH";
+            default -> "INVALID";
+        };
+    }
 }

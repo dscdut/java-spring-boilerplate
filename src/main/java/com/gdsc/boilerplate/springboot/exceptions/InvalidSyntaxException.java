@@ -1,28 +1,14 @@
 package com.gdsc.boilerplate.springboot.exceptions;
 
-import java.util.ArrayList;
 import java.util.List;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
-@Getter
-@Setter
-@AllArgsConstructor
-@NoArgsConstructor
 public class InvalidSyntaxException extends RuntimeException {
 
-	private static final long serialVersionUID = 7721177071697621360L;
+    private final List<ApiErrorResponse.Field> fields = List.of(
+        new ApiErrorResponse.Field("confirm_password", "MISMATCH")
+    );
 
-	private List<String> errors = new ArrayList<String>();
-
-	public InvalidSyntaxException(String s) {
-		super(s);
-		this.errors.add(s);
-	}
+    public List<ApiErrorResponse.Field> getFields() {
+        return fields;
+    }
 }
-
-
-
