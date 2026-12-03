@@ -1,5 +1,6 @@
 package com.gdsc.boilerplate.springboot.configuration;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
@@ -8,8 +9,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
-import org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,16 +23,18 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.gdsc.boilerplate.springboot.security.jwt.JwtAuthenticationEntryPoint;
 import com.gdsc.boilerplate.springboot.security.jwt.JwtAuthenticationFilter;
+import com.gdsc.boilerplate.springboot.security.jwt.ApiAccessDeniedHandler;
 
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
-@EnableGlobalMethodSecurity(prePostEnabled = true)
+@EnableMethodSecurity
 public class SecurityConfiguration {
 
 	private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
 	private final JwtAuthenticationEntryPoint unauthorizedHandler;
+	private final ApiAccessDeniedHandler accessDeniedHandler;
 
 	@Bean
 	public AuthenticationManager authenticationManager(final AuthenticationConfiguration authenticationConfiguration) throws Exception {
@@ -42,15 +46,18 @@ public class SecurityConfiguration {
 
 		//@formatter:off
 
-		return http.cors().and().csrf(csrf -> csrf.disable())
+		return http.cors(Customizer.withDefaults()).csrf(csrf -> csrf.disable())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeRequests(requests -> requests
-                        .antMatchers("/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/api-docs", "/actuator/**").permitAll()
-						.antMatchers(HttpMethod.GET, "/users").permitAll() // Allow unauthenticated GET requests to /users
-						.antMatchers("/admin/**").hasAuthority("ADMIN")
-						.antMatchers(HttpMethod.PUT, "/users").hasAuthority("MEMBER")
-						.anyRequest().authenticated())
-                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorizedHandler))
+                .authorizeHttpRequests(requests -> requests
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register").permitAll()
+                        .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/api-docs").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/users").hasAuthority("ADMIN")
+                        .requestMatchers("/admin/**").hasAuthority("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/users").hasAuthority("MEMBER")
+                        .requestMatchers("/api/orders/**").hasAuthority("MEMBER")
+                        .anyRequest().authenticated())
+                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorizedHandler).accessDeniedHandler(accessDeniedHandler))
                 .sessionManagement(management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
 
 		//@formatter:on

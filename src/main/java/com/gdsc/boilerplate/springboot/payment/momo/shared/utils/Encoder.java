@@ -5,31 +5,38 @@
  */
 package com.gdsc.boilerplate.springboot.payment.momo.shared.utils;
 
-import javax.crypto.Cipher;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-
-import org.apache.tomcat.util.codec.binary.Base64;
-
 import java.io.UnsupportedEncodingException;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
+import java.security.InvalidKeyException;
+import java.security.KeyFactory;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.spec.EncodedKeySpec;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Formatter;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.apache.commons.codec.binary.Base64;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author khangdoan
  */
 public class Encoder {
 
+    private static final org.slf4j.Logger log = LoggerFactory.getLogger(
+        Encoder.class
+    );
+
     private static final char[] HEX_CHARS = "0123456789ABCDEF".toCharArray();
-//    private static final String ENCODING = "UTF-8";
+    //    private static final String ENCODING = "UTF-8";
 
     private static final String HMAC_SHA256 = "HmacSHA256";
-
 
     @SuppressWarnings("resource")
     private static String toHexString(byte[] bytes) {
@@ -41,8 +48,16 @@ public class Encoder {
         return sb.toString();
     }
 
-    public static String signHmacSHA256(String data, String secretKey) throws NoSuchAlgorithmException, InvalidKeyException, UnsupportedEncodingException {
-        SecretKeySpec secretKeySpec = new SecretKeySpec(secretKey.getBytes(), HMAC_SHA256);
+    public static String signHmacSHA256(String data, String secretKey)
+        throws
+            NoSuchAlgorithmException,
+            InvalidKeyException,
+            UnsupportedEncodingException
+    {
+        SecretKeySpec secretKeySpec = new SecretKeySpec(
+            secretKey.getBytes(),
+            HMAC_SHA256
+        );
         Mac mac = Mac.getInstance(HMAC_SHA256);
         mac.init(secretKeySpec);
         byte[] rawHmac = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
@@ -64,7 +79,7 @@ public class Encoder {
 
     public static String decode64(String s) {
         try {
-            byte[] valueDecoded = Base64.decodeBase64(s.getBytes());
+            byte[] valueDecoded = Base64.decodeBase64(s);
             return new String(valueDecoded);
         } catch (Exception e) {
             return "";
@@ -73,8 +88,7 @@ public class Encoder {
 
     public static String encode64(String s) {
         // encode data on your side using BASE64
-        byte[] bytesEncoded = Base64.encodeBase64(s.getBytes());
-        return new String(bytesEncoded);
+        return Base64.encodeBase64String(s.getBytes());
     }
 
     public static String hashSHA256(String input) throws Exception {
@@ -106,7 +120,10 @@ public class Encoder {
         return Base64.encodeBase64String(rawHmac);
     }
 
-    public static String encryptRSA(byte[] dataBytes, String publicKey) throws Exception {
+    public static String encryptRSA(
+        byte[] dataBytes,
+        String publicKey
+    ) throws Exception {
         // Note: You can use java.util.Base64 instead of sun.misc.*
         PublicKey pubk;
 
@@ -119,22 +136,25 @@ public class Encoder {
         pubk = keyFactory.generatePublic(publicKeySpec);
         Cipher cipher = Cipher.getInstance("RSA");
         cipher.init(Cipher.ENCRYPT_MODE, pubk);
-        return encoder.encodeToString(cipher.doFinal(dataBytes)).replace("\r", "");
+        return encoder
+            .encodeToString(cipher.doFinal(dataBytes))
+            .replace("\r", "");
     }
 
     public static String decryptRSA(String encryptData, String privateKey) {
         try {
             byte[] privateKeyBytes = Base64.decodeBase64(privateKey);
             KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-            EncodedKeySpec privateKeySpec = new PKCS8EncodedKeySpec(privateKeyBytes);
+            EncodedKeySpec privateKeySpec = new PKCS8EncodedKeySpec(
+                privateKeyBytes
+            );
             PrivateKey prvk = keyFactory.generatePrivate(privateKeySpec);
             Cipher cipher = Cipher.getInstance("RSA");
             cipher.init(Cipher.DECRYPT_MODE, prvk);
             return new String(cipher.doFinal(Base64.decodeBase64(encryptData)));
         } catch (Exception ex) {
-            LogUtils.error("[DecryptRSA] Error: "+ ex);
+            log.warn("MoMo RSA decryption failed", ex);
             return "";
         }
     }
-
 }

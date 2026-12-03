@@ -6,11 +6,15 @@ import com.gdsc.boilerplate.springboot.dto.response.OrderInfoResponse;
 import com.gdsc.boilerplate.springboot.dto.response.PaymentStatusResponse;
 
 public interface OrderService {
+    CreateOrderResponse createOrder(
+        Long userId,
+        CreateOrderRequest createOrderRequest
+    ) throws Exception;
 
-  CreateOrderResponse createOrder(Long userId, CreateOrderRequest createOrderRequest)
-      throws Exception;
+    OrderInfoResponse getOrderById(Long orderId, Long userId);
 
-  OrderInfoResponse getOrderById(Long orderId, Long userId);
-
-  PaymentStatusResponse updateStatusOrder(Long orderId, Long userId) throws Exception;
+    PaymentStatusResponse updateStatusOrder(
+        Long orderId,
+        Long userId
+    ) throws Exception;
 }

@@ -3,13 +3,11 @@ package com.gdsc.boilerplate.springboot.payment.momo.enums;
 import com.google.gson.annotations.SerializedName;
 
 public enum RequestType {
-
     /**
      * The capture momo wallet.
      */
     @SerializedName("captureWallet")
     CAPTURE_WALLET("captureWallet"),
-
 
     /**
      * The pay with atm

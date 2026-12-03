@@ -1,27 +1,44 @@
-version: '3.8'
-
 services:
-
   db:
-    container_name: db
     image: postgres
     restart: always
     ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_DB: boilerplate
-      POSTGRES_PASSWORD: postgres
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    environment: &database-credentials
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
-  app:
-    container_name: app
+  backend:
     build:
       context: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
     environment:
-      - "POSTGRES_DB_SERVER_ADDRESS=db"
-      - "POSTGRES_DB_SERVER_PORT=5432"
-      - "POSTGRES_USER=postgres"
-      - "POSTGRES_PASSWORD=postgres"
+      <<: *database-credentials
+      POSTGRES_DB_SERVER_ADDRESS: db
+      POSTGRES_DB_SERVER_PORT: 5432
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ISSUER:
+      JWT_EXPIRATION_MINUTES:
+      SWAGGER_ENABLED:
+      VIRTUAL_THREADS_ENABLED:
+      SPRING_JPA_HIBERNATE_DDL_AUTO:
+      MOMO_ENABLED:
+      MOMO_BASE_URL:
+      MOMO_PARTNER_CODE:
+      MOMO_ACCESS_KEY:
+      MOMO_SECRET_KEY:
+      MOMO_RETURN_URL:
+      MOMO_NOTIFY_URL:
+      MOMO_ORDER_INFO:
+      MOMO_CONNECT_TIMEOUT:
+      MOMO_READ_TIMEOUT:
     depends_on:
-      - db
+      db:
+        condition: service_healthy

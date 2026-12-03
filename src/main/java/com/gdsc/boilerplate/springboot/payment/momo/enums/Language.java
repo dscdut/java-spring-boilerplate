@@ -1,9 +1,9 @@
 package com.gdsc.boilerplate.springboot.payment.momo.enums;
+
 import com.gdsc.boilerplate.springboot.payment.momo.constants.Constants;
 import com.google.gson.annotations.SerializedName;
 
 public enum Language {
-
     @SerializedName("vi")
     VI(Constants.LANGUAGE_VI),
 
@@ -25,6 +25,7 @@ public enum Language {
         return null;
     }
 
-    public String getLanguage() { return value; }
-
+    public String getLanguage() {
+        return value;
+    }
 }

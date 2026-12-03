@@ -1,32 +1,38 @@
-# Step 1: Use Maven to build the project
-FROM maven:3.8.4-openjdk-11 AS build
+# Build the application with the Java 25 JDK.
+FROM eclipse-temurin:25-jdk AS build
 
-# Set the working directory
+# Run build commands from /app.
 WORKDIR /app
 
-# Copy the Maven configuration file
-COPY pom.xml .
+# Copy the Gradle wrapper script.
+COPY gradlew ./
 
-# Download dependencies before copying the rest of the source code
-RUN mvn dependency:go-offline
+# Copy the wrapper JAR and its configuration.
+COPY gradle ./gradle
 
-# Copy the source code
-COPY src ./src
+# Download the configured Gradle version before copying the source.
+RUN ./gradlew --version
 
-# Run mvn clean install to build the project
-RUN mvn clean install
+# Copy the Gradle project settings and build script.
+COPY settings.gradle.kts build.gradle.kts ./
 
-# Step 2: Use a lightweight JRE image to run the application
-FROM openjdk:11-jre-slim
+# Copy the application source and resources.
+COPY src/main ./src/main
 
-# Set the working directory
+# Build the executable JAR using a shared Gradle cache.
+RUN --mount=type=cache,target=/root/.gradle/caches,sharing=locked ./gradlew bootJar --no-daemon
+
+# Use the Java 25 JRE for the runtime image.
+FROM eclipse-temurin:25-jre
+
+# Run the application from /app.
 WORKDIR /app
 
-# Copy the JAR file from the build stage
-COPY --from=build /app/target/*.jar spring-boot-boilerplate.jar
+# Copy the executable JAR from the build stage.
+COPY --from=build /app/build/libs/spring-boot-boilerplate.jar ./spring-boot-boilerplate.jar
 
-# Expose port 8080
+# Declare the HTTP port used by the application.
 EXPOSE 8080
 
-# Run the application
+# Start the Spring Boot application.
 ENTRYPOINT ["java", "-jar", "spring-boot-boilerplate.jar"]
