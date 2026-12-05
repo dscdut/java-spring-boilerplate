@@ -98,9 +98,9 @@ public class Authentication {
         if (
             !registrationRequest
                 .password()
-                .equals(registrationRequest.confirm_password())
+                .equals(registrationRequest.confirmPassword())
         ) {
-            throw new InvalidSyntaxException();
+            throw new InvalidSyntaxException("confirm_password", "MISMATCH");
         }
 
         final RegistrationResponse registrationResponse =

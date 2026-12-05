@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import com.gdsc.boilerplate.springboot.security.dto.UserPrinciple;
+import com.gdsc.boilerplate.springboot.security.dto.UserPrincipal;
 import org.springframework.validation.annotation.Validated;
 
 import com.gdsc.boilerplate.springboot.configuration.dto.PageDto;
@@ -49,9 +49,9 @@ public class User {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Forbidden", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     })
 	public ResponseEntity<ApiResponse<PageDto<UserInfoResponse>>> filterUser(
-			@Positive(message = "{greater_zero}") @RequestParam(name = "page_size", required = false, defaultValue = DefaultConstants.DEFAULT_PAGE_SIZE) Integer pageSize,
+			@Positive(message = "{greater_zero}") @RequestParam(name = "page_size", required = false, defaultValue = "${app.pagination.default-page-size}") Integer pageSize,
 
-			@Positive(message = "{greater_zero}") @RequestParam(name = "page", required = false, defaultValue = DefaultConstants.DEFAULT_PAGE) Integer page) {
+			@Positive(message = "{greater_zero}") @RequestParam(name = "page", required = false, defaultValue = "${app.pagination.default-page}") Integer page) {
 		Pageable pageable = PageRequest.of(page - 1, pageSize);
 		return ResponseEntity.status(HttpStatus.OK).body(new ApiResponse<>(userService.getPage(pageable)));
 	}
@@ -68,7 +68,7 @@ public class User {
     })
 	public ResponseEntity<ApiResponse<UpdateUserResponse>> updateUser(
 			@Valid @RequestBody UserUpdateInformationRequest request,
-			@org.springframework.security.core.annotation.AuthenticationPrincipal UserPrinciple user) {
+			@org.springframework.security.core.annotation.AuthenticationPrincipal UserPrincipal user) {
 		final UpdateUserResponse updated = userService.updateInformationByUser(user.getId(), request);
 		return ResponseEntity.ok(new ApiResponse<>(updated));
 	}

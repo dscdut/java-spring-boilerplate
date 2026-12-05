@@ -49,6 +49,10 @@ dependencies {
     // Sign and verify JWT access tokens.
     implementation("com.auth0:java-jwt:4.6.2")
 
+    // Send and serialize MoMo gateway requests.
+    implementation("com.squareup.okhttp3:okhttp:3.14.9")
+    implementation("com.google.code.gson:gson")
+
     // Encode and decode Base64 data for MoMo.
     implementation("commons-codec:commons-codec")
 

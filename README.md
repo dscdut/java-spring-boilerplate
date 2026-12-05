@@ -15,7 +15,7 @@ _Spring Boot Boilerplate_ is a **starter kit** designed to help you quickly get 
 - **Spring Validation (v4.2.0)**: Handles validation of Java Beans and records using Jakarta Validation.
 - **Spring Security (v7.2.0) + Auth0 Java JWT (v4.6.2)**: Secures your application with stateless JWT-based authentication.
 - **PostgreSQL JDBC Driver (v42.7.14)**: Connects the application to PostgreSQL relational databases.
-- **MapStruct (v1.5.3.Final)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
+- **MapStruct (v1.6.3)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
 - **Lombok (v1.18.48)**: Reduces boilerplate code by generating getters, setters, constructors, and loggers.
 - **Swagger / Springdoc OpenAPI (v3.2.1)**: Generates OpenAPI 3 documentation and serves Swagger UI (`springdoc-openapi-starter-webmvc-ui`).
 - **OkHttp (v3.14.9)**: Sends HTTP requests to the MoMo payment gateway API.
@@ -37,7 +37,7 @@ spring-boot-boilerplate
 │   │   │       ├── controller
 │   │   │       ├── dto
 │   │   │       ├── exceptions
-│   │   │       ├── maper
+│   │   │       ├── mapper
 │   │   │       ├── model
 │   │   │       ├── payment
 │   │   │       ├── repository
@@ -86,7 +86,7 @@ spring:
     password: ${POSTGRES_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 ```
 
 ### Swagger Configuration

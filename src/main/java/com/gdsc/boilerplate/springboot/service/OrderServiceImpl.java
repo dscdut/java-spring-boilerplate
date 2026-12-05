@@ -7,7 +7,7 @@ import com.gdsc.boilerplate.springboot.dto.response.PaymentStatusResponse;
 import com.gdsc.boilerplate.springboot.exceptions.NotFoundException;
 import com.gdsc.boilerplate.springboot.exceptions.OrderIdNotExistsException;
 import com.gdsc.boilerplate.springboot.exceptions.PaymentGatewayException;
-import com.gdsc.boilerplate.springboot.maper.order.OrderMapper;
+import com.gdsc.boilerplate.springboot.mapper.order.OrderMapper;
 import com.gdsc.boilerplate.springboot.model.Order;
 import com.gdsc.boilerplate.springboot.model.PaymentMethod;
 import com.gdsc.boilerplate.springboot.model.enums.PaymentStatus;

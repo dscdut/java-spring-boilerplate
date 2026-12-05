@@ -1,7 +1,6 @@
 package com.gdsc.boilerplate.springboot.mapper.user;
 
 import com.gdsc.boilerplate.springboot.dto.response.RoleDto;
-import com.gdsc.boilerplate.springboot.dto.response.UpdateUserResponse;
 import com.gdsc.boilerplate.springboot.dto.response.UserInfoResponse;
 import com.gdsc.boilerplate.springboot.model.Role;
 import com.gdsc.boilerplate.springboot.model.User;
@@ -18,8 +17,4 @@ public interface UserMapper {
 
     @Mapping(source = "user.fullname", target = "fullName")
     UserInfoResponse convertToUserInfoResponse(User user);
-
-    @Mapping(source = "user.fullname", target = "fullName")
-    @Mapping(source = "role", target = "role")
-    UpdateUserResponse convertToUpdateUserResponse(User user, Role role);
 }

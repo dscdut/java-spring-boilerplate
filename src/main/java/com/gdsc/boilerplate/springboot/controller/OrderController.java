@@ -6,7 +6,7 @@ import com.gdsc.boilerplate.springboot.dto.response.PaymentStatusResponse;
 import com.gdsc.boilerplate.springboot.dto.response.OrderInfoResponse;
 import com.gdsc.boilerplate.springboot.dto.response.ApiResponse;
 import com.gdsc.boilerplate.springboot.exceptions.ApiErrorResponse;
-import com.gdsc.boilerplate.springboot.security.dto.UserPrinciple;
+import com.gdsc.boilerplate.springboot.security.dto.UserPrincipal;
 import com.gdsc.boilerplate.springboot.service.OrderService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -48,10 +48,10 @@ public class OrderController {
               description = "Owner's status route for an uncertain order", schema = @Schema(type = "string")), content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   public ResponseEntity<ApiResponse<CreateOrderResponse>> createOrder(
-      @Parameter(hidden = true) @AuthenticationPrincipal UserPrinciple userPrinciple,
+      @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal userPrincipal,
       @Valid @RequestBody CreateOrderRequest createOrderRequest)
       throws Exception {
-    return ResponseEntity.ok(new ApiResponse<>(orderService.createOrder(userPrinciple.getId(), createOrderRequest)));
+    return ResponseEntity.ok(new ApiResponse<>(orderService.createOrder(userPrincipal.getId(), createOrderRequest)));
   }
 
   @PutMapping("/payments/{orderId}/capture")
@@ -64,10 +64,10 @@ public class OrderController {
       @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "The payment gateway could not complete the request", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   public ResponseEntity<ApiResponse<PaymentStatusResponse>> updateStatusOrder(
-      @Parameter(hidden = true) @AuthenticationPrincipal UserPrinciple userPrinciple,
+      @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal userPrincipal,
       @PathVariable Long orderId)
       throws Exception {
-    return ResponseEntity.ok(new ApiResponse<>(orderService.updateStatusOrder(orderId, userPrinciple.getId())));
+    return ResponseEntity.ok(new ApiResponse<>(orderService.updateStatusOrder(orderId, userPrincipal.getId())));
   }
 
   @GetMapping("/payments/{orderId}/capture")
@@ -79,8 +79,8 @@ public class OrderController {
       @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Order not found", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
   })
   public ResponseEntity<ApiResponse<OrderInfoResponse>> getOrder(
-      @Parameter(hidden = true) @AuthenticationPrincipal UserPrinciple userPrinciple,
+      @Parameter(hidden = true) @AuthenticationPrincipal UserPrincipal userPrincipal,
       @PathVariable Long orderId) {
-    return ResponseEntity.ok(new ApiResponse<>(orderService.getOrderById(orderId, userPrinciple.getId())));
+    return ResponseEntity.ok(new ApiResponse<>(orderService.getOrderById(orderId, userPrincipal.getId())));
   }
 }
