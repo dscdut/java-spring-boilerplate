@@ -1,4 +1,4 @@
---liquibase formatted sql logicalFilePath:db/changelog/sql/001-create-roles-and-payment-methods.sql
+--liquibase formatted sql
 
 --changeset boilerplate:001-create-role-table
 CREATE TABLE role (
