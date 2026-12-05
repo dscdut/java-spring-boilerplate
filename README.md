@@ -6,6 +6,8 @@
 
 _Spring Boot Boilerplate_ is a **starter kit** designed to help you quickly get started with building a Spring Boot application. This project provides a simple and useful template that incorporates various essential technologies and configurations.
 
+For the optional MoMo payment example, switch to the `example/momo` branch with `git switch example/momo`.
+
 ## Technologies Used
 
 - **Java (v25) & Gradle (v9.9.2)**: Modern runtime and build toolchain (`io.spring.dependency-management` v1.1.7).
@@ -18,9 +20,6 @@ _Spring Boot Boilerplate_ is a **starter kit** designed to help you quickly get 
 - **MapStruct (v1.6.3)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
 - **Lombok (v1.18.48)**: Reduces boilerplate code by generating getters, setters, constructors, and loggers.
 - **Swagger / Springdoc OpenAPI (v3.2.1)**: Generates OpenAPI 3 documentation and serves Swagger UI (`springdoc-openapi-starter-webmvc-ui`).
-- **OkHttp (v3.14.9)**: Sends HTTP requests to the MoMo payment gateway API.
-- **Gson (v2.14.0)**: Serializes and deserializes JSON payloads for MoMo API integration.
-- **Apache Commons Codec (v1.22.1)**: Encodes and decodes Base64 data for MoMo payment signing and encryption.
 - **Testcontainers PostgreSQL (v2.0.5) & JUnit Platform (v6.1.3)**: Runs automated integration tests against real PostgreSQL containers in Docker.
 
 ## Project Structure
@@ -39,7 +38,6 @@ spring-boot-boilerplate
 │   │   │       ├── exceptions
 │   │   │       ├── mapper
 │   │   │       ├── model
-│   │   │       ├── payment
 │   │   │       ├── repository
 │   │   │       ├── security
 │   │   │       ├── service

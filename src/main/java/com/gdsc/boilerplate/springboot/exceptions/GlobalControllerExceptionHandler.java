@@ -112,8 +112,6 @@ public class GlobalControllerExceptionHandler {
     @ExceptionHandler({
         UserIdNotExistsException.class,
         RoleIdNotExistsException.class,
-        OrderIdNotExistsException.class,
-        NotFoundException.class,
     })
     ResponseEntity<ApiErrorResponse> notFound(Exception ex) {
         return error(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
@@ -122,25 +120,6 @@ public class GlobalControllerExceptionHandler {
     @ExceptionHandler(EmailAlreadyExistsException.class)
     ResponseEntity<ApiErrorResponse> conflict(Exception ex) {
         return error(HttpStatus.CONFLICT, ErrorCode.EMAIL_ALREADY_EXISTS);
-    }
-
-    @ExceptionHandler(PaymentGatewayException.class)
-    public ResponseEntity<ApiErrorResponse> upstream(
-        PaymentGatewayException ex
-    ) {
-        var response = ResponseEntity.status(HttpStatus.BAD_GATEWAY);
-        if (ex.getLocalOrderId() != null) {
-            response.header(
-                HttpHeaders.LOCATION,
-                "/api/orders/payments/" + ex.getLocalOrderId() + "/capture"
-            );
-        }
-        return response.body(
-            ApiErrorResponse.of(
-                ErrorCode.PAYMENT_GATEWAY_ERROR.code(),
-                resolveMessage(ErrorCode.PAYMENT_GATEWAY_ERROR)
-            )
-        );
     }
 
     @ExceptionHandler({

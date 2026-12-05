@@ -35,7 +35,7 @@ class SecurityPolicyIntegrationTest {
     @Autowired JwtTokenManager jwtTokenManager;
 
     @Test
-    void userListingAndAdminRoutesRequireAdminAndPaymentsAreDisabledByDefault() {
+    void userListingAndAdminRoutesRequireAdmin() {
         String member = createAndLogin("policy-member");
         String adminEmail = "policy-admin-" + System.nanoTime() + "@example.test";
         create(adminEmail);
@@ -46,13 +46,6 @@ class SecurityPolicyIntegrationTest {
         http.get().uri("/users").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isForbidden();
         http.get().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk();
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isForbidden();
-        http.get().uri("/api/orders/payments/1/capture").exchange().expectStatus().isUnauthorized();
-        http.get().uri("/api/orders/payments/1/capture").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isNotFound();
-        http.post().uri("/api/orders").body(Map.of("customer_name", "Buyer Name", "customer_phone", "123456789", "amount", 10,
-                "currency", "VND", "payment_method_id", 1)).exchange().expectStatus().isUnauthorized();
-        http.post().uri("/api/orders").headers(h -> h.setBearerAuth(member)).body(Map.of(
-                "customer_name", "Buyer Name", "customer_phone", "123456789", "amount", 10,
-                "currency", "VND", "payment_method_id", 1)).exchange().expectStatus().isNotFound();
         http.get().uri("/not-a-route").exchange().expectStatus().isUnauthorized();
         http.get().uri("/not-a-route").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isNotFound();
     }
@@ -61,9 +54,7 @@ class SecurityPolicyIntegrationTest {
     void onlyHealthIsPublicAndSwaggerToggleEnablesApiAndUiTogether() {
         http.get().uri("/actuator/health").exchange().expectStatus().isOk();
         http.get().uri("/actuator/env").headers(h -> h.setBearerAuth(createAndLogin("health-check"))).exchange().expectStatus().isNotFound();
-        JsonNode api = http.get().uri("/v3/api-docs").exchange().expectStatus().isOk()
-                .expectBody(JsonNode.class).returnResult().getResponseBody();
-        assertThat(api.path("paths").propertyNames()).noneMatch(path -> path.startsWith("/api/orders"));
+        http.get().uri("/v3/api-docs").exchange().expectStatus().isOk();
         http.get().uri("/api-docs").exchange().expectStatus().is3xxRedirection();
     }
 

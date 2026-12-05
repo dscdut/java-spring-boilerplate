@@ -29,16 +29,6 @@ services:
       SWAGGER_ENABLED:
       VIRTUAL_THREADS_ENABLED:
       SPRING_JPA_HIBERNATE_DDL_AUTO:
-      MOMO_ENABLED:
-      MOMO_BASE_URL:
-      MOMO_PARTNER_CODE:
-      MOMO_ACCESS_KEY:
-      MOMO_SECRET_KEY:
-      MOMO_RETURN_URL:
-      MOMO_NOTIFY_URL:
-      MOMO_ORDER_INFO:
-      MOMO_CONNECT_TIMEOUT:
-      MOMO_READ_TIMEOUT:
     depends_on:
       db:
         condition: service_healthy

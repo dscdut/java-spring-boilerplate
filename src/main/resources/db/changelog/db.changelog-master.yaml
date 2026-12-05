@@ -1,9 +1,7 @@
 databaseChangeLog:
   - include:
-      file: db/changelog/sql/001-create-roles-and-payment-methods.sql
+      file: db/changelog/sql/001-create-role.sql
   - include:
       file: db/changelog/sql/002-create-users-table.sql
-  - include:
-      file: db/changelog/sql/003-create-orders-table.sql
   - include:
       file: db/changelog/sql/004-seed-reference-data.sql

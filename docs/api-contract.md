@@ -100,15 +100,10 @@ Application endpoints return JSON under `data`, except for the empty 204 respons
 | `PUT /users` | MEMBER, own profile | 200 | Updated user |
 | `PUT /admin/users/{id}` | ADMIN | 200 | Updated user |
 | `DELETE /admin/users/{id}` | ADMIN | 204 | Empty body |
-| `POST /api/orders` | MEMBER, MoMo enabled | 200 | Created order |
-| `GET /api/orders/payments/{orderId}/capture` | MEMBER, order owner, MoMo enabled | 200 | Saved order details |
-| `PUT /api/orders/payments/{orderId}/capture` | MEMBER, order owner, MoMo enabled | 200 | `status` |
 
 A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). An empty collection returns `{"data":{"total":0,"items":[]}}`.
 
-A created order can contain `order_id`, `payment_order_id`, `status`, `amount`, `payment_method_name` and `payment_url`. Order details can contain `status`, `amount`, `payment_method_name`, `payment_order_id` and `currency`. The payment responses omit null fields.
-
-**Compatibility with earlier clients.** Clients that previously read a bare user, order, status or token now read it under `data`. In particular, the login token is at `data.token`, and the former user-list fields `total` and `data` are now `data.total` and `data.items`. Error handling uses the symbolic `error.code` in place of the former numeric `error_code`.
+**Compatibility with earlier clients.** Clients that previously read a bare user or token now read it under `data`. In particular, the login token is at `data.token`, and the former user-list fields `total` and `data` are now `data.total` and `data.items`. Error handling uses the symbolic `error.code` in place of the former numeric `error_code`.
 
 ## Errors
 
@@ -119,22 +114,7 @@ Use `error.code` for program decisions and `error.message` for a human-readable 
 | 400 | `INVALID_REQUEST`, `VALIDATION_FAILED` | The request cannot be parsed or an input violates a rule. |
 | 401 | `UNAUTHORIZED` | Login failed, or credentials for a protected route are missing or invalid. |
 | 403 | `FORBIDDEN` | The caller lacks permission for the action. |
-| 404 | `NOT_FOUND` | The resource is absent, or the order belongs to another member. |
+| 404 | `NOT_FOUND` | The resource is absent. |
 | 405 / 415 | `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` | The method or request media type is unsupported. |
 | 409 | `EMAIL_ALREADY_EXISTS` | The requested email is already in use. |
 | 500 | `INTERNAL_SERVER_ERROR` | An unexpected application error occurred. |
-| 502 | `PAYMENT_GATEWAY_ERROR` | The upstream payment operation failed. |
-
-## Recovering a payment after a timeout
-
-When order creation returns HTTP 502 with a `Location` header, save that path. It identifies the local order recorded before contacting MoMo.
-
-```http
-HTTP/1.1 502 Bad Gateway
-Location: /api/orders/payments/42/capture
-Content-Type: application/json
-
-{"error":{"code":"PAYMENT_GATEWAY_ERROR","message":"The upstream payment service could not complete the request"}}
-```
-
-As the owner, send `PUT` to that path to reconcile the original order. The response contains `{"data":{"status":"UNPAID"}}` or `{"data":{"status":"PAID"}}`. A confirmed charge marks the order paid. Repeating the check on a paid order returns its saved status. Use `GET` on the same path to read saved details. Another `POST /api/orders` starts a new order. [Payment recovery tests](../src/test/java/com/gdsc/boilerplate/springboot/MoMoHttpPostgresEndToEndTest.java)

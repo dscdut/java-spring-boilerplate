@@ -4,7 +4,7 @@ Choose the smallest test that can detect the failure you care about. Unit, integ
 
 | Question about this API | Test to write | What runs |
 | --- | --- | --- |
-| Does the order service reject 999 VND before charging the customer? | Unit | The service, with test doubles for persistence and payments |
+| Does registration reject a six-character password? | Unit | Jakarta Validation and the registration DTO |
 | Does registering an existing email return the documented conflict? | Integration | Spring MVC, the service and PostgreSQL through Testcontainers |
 | Can a client register and log in to the packaged application? | System | The built backend and database, accessed through the published HTTP port |
 | Can a developer see why a signed-out request to list users failed in Swagger UI? | Manual | A tester follows the steps in a browser and records observations |
@@ -13,7 +13,7 @@ Choose the smallest test that can detect the failure you care about. Unit, integ
 
 | Layer | How to allocate cases | Example |
 | --- | --- | --- |
-| Unit — broad base | Cover business rules, input partitions and boundary values here. These cases run frequently and pinpoint a failing rule. | Exercise the payment amount at 999, 1,000, 50,000,000 and 50,000,001 VND. |
+| Unit — broad base | Cover business rules, input partitions and boundary values here. These cases run frequently and pinpoint a failing rule. | Check passwords with 6, 7, 50 and 51 characters. |
 | Integration — narrower middle | Add cases where the result depends on components working together. Include failures the unit tests cannot reveal. | Check that a duplicate email stored in PostgreSQL produces the documented HTTP conflict. |
 | System — narrow top | Keep a few critical journeys through the packaged application. Each case costs a deployment and a failure can have several causes. | Register through the published port and log in with that account. |
 
@@ -23,9 +23,9 @@ Allocate by risk and feedback time. A database constraint can justify several in
 
 | Principle | Apply it when writing a test |
 | --- | --- |
-| Fast | Run a price or validation rule directly in JUnit. Start Spring and PostgreSQL when the behavior depends on them. |
+| Fast | Run a validation rule directly in JUnit. Start Spring and PostgreSQL when the behavior depends on them. |
 | Independent | Create the member your case needs. Run the case on its own or after any other case and expect the same result. |
-| Repeatable | Control time, input and external responses. A fixed expiry instant and a local payment stub make failures reproducible. |
+| Repeatable | Control time, input and external responses. Use a fixed expiry instant in token tests. |
 | Self-validating | Encode the pass condition in assertions. CI can detect a wrong status or error code without someone reading logs. |
 | Timely | Define the expected behavior while implementing the change. For a bug fix, first reproduce the failure with a regression test. |
 
@@ -35,9 +35,8 @@ For new JUnit methods, use `operation_condition_expectedResult`. Read the three 
 
 | Operation under test | Condition | Expected result | Test method |
 | --- | --- | --- | --- |
-| `decode64` | Input uses the URL-safe alphabet | Decoded text is returned | `decode64_urlSafeInput_returnsDecodedText` |
+| `validate` | Password is too short | A password violation is returned | `validate_shortPassword_reportsViolation` |
 | `register` | The email is already registered | HTTP 409 is returned | `register_existingEmail_returnsConflict` |
-| `createOrder` | Amount is below the minimum | No payment reaches the gateway | `createOrder_amountBelowMinimum_skipsGateway` |
 
 Use the same three parts in plain language for a system or manual case title. A failure report should be understandable before anyone opens the test body.
 
@@ -52,28 +51,28 @@ Separate the phases with blank lines. If a second action tests an independent ru
 ## Assertions and mocking
 
 - Use an independently known expected value. In JUnit's `assertEquals(expected, actual)`, put the expected value first so a failure shows the difference correctly. With AssertJ, write `assertThat(actual).isEqualTo(expected)`.
-- Assert what a caller or operator relies on. For a rejected request, check the status and stable error code. For a rejected payment, also check that no charge was submitted if that is part of the rule. Match exact prose only when the text is itself a requirement. [HTTP API contract](api-contract.md)
+- Assert what a caller or operator relies on. For a rejected request, check the status and stable error code. Match exact prose only when the text is itself a requirement. [HTTP API contract](api-contract.md)
 - For a failure path, assert the specific exception type and any meaningful error field. Let a missing exception fail the test. One behavior may need several assertions.
-- Use real value objects and the real class under test. A **stub** supplies an input from a collaborator, such as a gateway timeout. A **mock** records calls so the test can verify a side effect. Mockito supports both roles.
-- Stub only the calls needed for the scenario. Verify an interaction when the call itself matters: `verifyNoInteractions(gateway)` checks that an invalid amount never reached MoMo. Verify call count or order only when duplicate or out-of-order calls change the outcome.
+- Use real value objects and the real class under test. A **stub** supplies an input from a collaborator, such as a repository lookup. A **mock** records calls so the test can verify a side effect. Mockito supports both roles.
+- Stub only the calls needed for the scenario. Verify call count or order only when duplicate or out-of-order calls change the outcome.
 - When checking a database constraint, run PostgreSQL. A mocked repository that always throws a configured exception can exercise service error handling, but cannot establish that the constraint works.
 
 ## Test data management
 
 | Data need | Practice in this project |
 | --- | --- |
-| Boundary inputs | Fix values that drive the outcome. For the minimum amount, use exactly 999 and 1,000 VND. Use a parameterized test when each row exercises the same rule. |
-| Unique identities | Generate an email per case when PostgreSQL enforces uniqueness. Reuse that exact email within a duplicate-registration case. Keep role, amount and other behavior-driving values explicit. |
+| Boundary inputs | Fix values that drive the outcome. For a minimum password length of seven, try six and seven characters. Use a parameterized test when each row exercises the same rule. |
+| Unique identities | Generate an email per case when PostgreSQL enforces uniqueness. Reuse that exact email within a duplicate-registration case. Keep the role and other behavior-driving values explicit. |
 | Shared setup | Extract a small builder or factory when setup repeats. Give it valid defaults and override the field that explains this case, such as the amount. |
-| State and cleanup | Use a disposable database. With random-port HTTP tests, server writes run in their own transactions. Give each test its own records or clean them explicitly. Reset mutable gateway stubs between cases. |
-| Time and sensitive data | Fix the clock for expiry boundaries where possible. Use synthetic accounts, keys and payment responses. Redact passwords and bearer tokens from failure reports and manual evidence. |
+| State and cleanup | Use a disposable database. With random-port HTTP tests, server writes run in their own transactions. Give each test its own records or clean them explicitly. |
+| Time and sensitive data | Fix the clock for expiry boundaries where possible. Use synthetic accounts and keys. Redact passwords and bearer tokens from failure reports and manual evidence. |
 
 ## Test code smells to avoid
 
 | Smell | How it appears | What to change |
 | --- | --- | --- |
 | Mystery guest | Login passes only because another test created the account. | Create the member in the case or a clearly named fixture. |
-| Eager test | One method tests invalid amounts, admin permissions and payment timeouts. | Split it by behavior so the failing name identifies the broken rule. |
+| Eager test | One method tests invalid passwords, admin permissions and pagination. | Split it by behavior so the failing name identifies the broken rule. |
 | Weak assertion | A registration conflict test checks only that the response has a body. | Assert HTTP 409 and the specific error code. |
 | Brittle mock expectations | Reordering harmless repository reads breaks a service test. | Assert the returned state and verify only meaningful side effects. |
 | Flaky timing | A test sleeps for a second and assumes a request has finished. | Wait for the completion signal with a bounded timeout, or use a controlled clock. |
@@ -83,23 +82,19 @@ Separate the phases with blank lines. If a second action tests an independent ru
 
 Place the test under `src/test/java` in the package of the class it exercises. Use JUnit Jupiter and an assertion on the return value, exception or side effect. Construct the class directly. Use Mockito when a collaborator would otherwise perform I/O.
 
-This method fits in `EncoderTest`. Replace the input and expected output for another encoding rule. The expected text comes from a known input/output pair, so a defect in the encoder cannot also generate the expected result.
+This example checks the lower password-length boundary on the registration DTO.
 
 ```java
 @Test
-void decode64_urlSafeInput_returnsDecodedText() {
-    // Arrange
-    String encoded = "fn5-";
-
-    // Act
-    String decoded = Encoder.decode64(encoded);
-
-    // Assert
-    assertEquals("~~~", decoded);
+void validate_shortPassword_reportsViolation() {
+    var request = new RegistrationRequest("Test Member", "member@example.test", "Short1", "Short1");
+    try (var factory = Validation.buildDefaultValidatorFactory()) {
+        var violations = factory.getValidator().validate(request);
+        assertThat(violations).extracting(v -> v.getPropertyPath().toString())
+                .containsExactly("password");
+    }
 }
 ```
-
-Run the reference case with `./gradlew test --tests '*EncoderTest'`. For a service rule with a side effect, see how the order test checks that an invalid amount never reaches the repository or payment gateway. [EncoderTest](../src/test/java/com/gdsc/boilerplate/springboot/payment/momo/shared/utils/EncoderTest.java) · [OrderServiceMoMoFailureTest](../src/test/java/com/gdsc/boilerplate/springboot/service/OrderServiceMoMoFailureTest.java)
 
 ## Integration test template
 
@@ -126,7 +121,7 @@ void register_existingEmail_returnsConflict() {
 }
 ```
 
-Run the reference fixture with `./gradlew test --tests '*AuthenticationIntegrationTest'`. For an integration that crosses an outbound HTTP boundary, the MoMo suite uses a local gateway stub and checks the order state in PostgreSQL. [AuthenticationIntegrationTest](../src/test/java/com/gdsc/boilerplate/springboot/AuthenticationIntegrationTest.java) · [MoMoHttpPostgresEndToEndTest](../src/test/java/com/gdsc/boilerplate/springboot/MoMoHttpPostgresEndToEndTest.java)
+Run the reference fixture with `./gradlew test --tests '*AuthenticationIntegrationTest'`. [AuthenticationIntegrationTest](../src/test/java/com/gdsc/boilerplate/springboot/AuthenticationIntegrationTest.java)
 
 ## System test template
 

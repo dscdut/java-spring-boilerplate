@@ -9,18 +9,12 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;
 import com.gdsc.boilerplate.springboot.security.service.UserDetailsServiceImpl;
 import static org.mockito.Mockito.doThrow;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import com.gdsc.boilerplate.springboot.service.OrderService;
-import com.gdsc.boilerplate.springboot.exceptions.PaymentGatewayException;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.when;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -36,15 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "springdoc.api-docs.enabled=true",
-        "springdoc.swagger-ui.enabled=true",
-        "payment.momo.enabled=true",
-        "payment.momo.base-url=http://127.0.0.1:1",
-        "payment.momo.partner-code=test-partner",
-        "payment.momo.access-key=test-access",
-        "payment.momo.secret-key=test-secret",
-        "payment.momo.return-url=https://example.invalid/return",
-        "payment.momo.notify-url=https://example.invalid/notify",
-        "payment.momo.read-timeout=250ms"
+        "springdoc.swagger-ui.enabled=true"
 })
 @AutoConfigureRestTestClient
 @Import(AuthenticationIntegrationTest.UnexpectedFailureEndpoint.class)
@@ -55,9 +41,6 @@ class AuthenticationIntegrationTest {
 
     @Autowired
     private JdbcTemplate database;
-
-    @MockitoBean
-    private OrderService orderService;
 
     @Autowired
     private com.gdsc.boilerplate.springboot.security.jwt.JwtProperties jwtProperties;
@@ -243,21 +226,13 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void emailConflictAndUpstreamFailureUseTheirSpecificStatuses() throws Exception {
+    void duplicateEmailReturnsConflict() {
         String email = "conflict-" + System.nanoTime() + "@example.test";
         Map<String, String> registration = Map.of("email", email, "full_name", "Test Member", "password", "Example123", "confirm_password", "Example123");
         http.post().uri("/auth/register").body(registration).exchange().expectStatus().isCreated();
         JsonNode conflict = http.post().uri("/auth/register").body(registration).exchange()
                 .expectStatus().isEqualTo(409).expectBody(JsonNode.class).returnResult().getResponseBody();
         assertError(conflict, "EMAIL_ALREADY_EXISTS");
-
-        String token = memberToken("upstream");
-        when(orderService.createOrder(anyLong(), any())).thenThrow(new PaymentGatewayException());
-        JsonNode upstream = http.post().uri("/api/orders").headers(h -> h.setBearerAuth(token))
-                .body(Map.of("customer_name", "Buyer Name", "customer_phone", "123456789", "amount", 1000,
-                        "currency", "VND", "payment_method_id", 1))
-                .exchange().expectStatus().isEqualTo(502).expectBody(JsonNode.class).returnResult().getResponseBody();
-        assertError(upstream, "PAYMENT_GATEWAY_ERROR");
     }
 
     @Test
@@ -305,25 +280,4 @@ class AuthenticationIntegrationTest {
         void fail() { throw new IllegalStateException("sensitive internal detail"); }
     }
 
-    @Test
-    void openApiKeepsSnakeCasePaymentSchemaAndScopedGatewayError() {
-        JsonNode api = http.get().uri("/v3/api-docs").exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
-        JsonNode schemas = api.path("components").path("schemas");
-        JsonNode orderRequest = schemas.path("CreateOrderRequest").path("properties");
-        JsonNode orderResponse = schemas.path("CreateOrderResponse").path("properties");
-
-        assertThat(orderRequest.has("payment_method_id")).isTrue();
-        assertThat(orderRequest.has("paymentMethodId")).isFalse();
-        assertThat(orderResponse.has("payment_url")).isTrue();
-        assertThat(orderResponse.has("paymentUrl")).isFalse();
-
-        JsonNode createResponses = api.path("paths").path("/api/orders").path("post").path("responses");
-        assertThat(createResponses.has("200")).isTrue();
-        assertThat(createResponses.has("502")).isTrue();
-        assertThat(api.path("paths").path("/auth/login").path("post").path("responses").has("502")).isFalse();
-        assertThat(createResponses.path("502").path("content").path("application/json").path("schema").path("$ref").asString()).endsWith("/ApiErrorResponse");
-        assertThat(schemas.path("ApiErrorResponse").path("properties").has("error")).isTrue();
-        assertThat(schemas.path("ApiResponseCreateOrderResponse").path("properties").has("data")).isTrue();
-    }
 }

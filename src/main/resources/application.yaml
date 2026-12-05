@@ -88,23 +88,3 @@ swagger:
   app-version: ${SWAGGER_APP_VERSION:1.0.0}
   app-license-url: ${SWAGGER_APP_LICENSE_URL:https://www.apache.org/licenses/LICENSE-2.0.html}
   app-license: ${SWAGGER_APP_LICENSE:Apache 2.0}
-
-payment:
-  # Checkout routes are registered only when MoMo is enabled.
-  momo:
-    enabled: ${MOMO_ENABLED:false}
-    base-url: ${MOMO_BASE_URL:}
-    create-path: ${MOMO_CREATE_PATH:/v2/gateway/api/create}
-    query-path: ${MOMO_QUERY_PATH:/v2/gateway/api/query}
-    partner-code: ${MOMO_PARTNER_CODE:}
-    access-key: ${MOMO_ACCESS_KEY:}
-    secret-key: ${MOMO_SECRET_KEY:}
-    return-url: ${MOMO_RETURN_URL:}
-    notify-url: ${MOMO_NOTIFY_URL:}
-    order-info: ${MOMO_ORDER_INFO:Order payment}
-    method-name: ${MOMO_METHOD_NAME:MOMO}
-    supported-currency: ${MOMO_SUPPORTED_CURRENCY:VND}
-    min-amount: ${MOMO_MIN_AMOUNT:1000}
-    max-amount: ${MOMO_MAX_AMOUNT:50000000}
-    connect-timeout: ${MOMO_CONNECT_TIMEOUT:5s}
-    read-timeout: ${MOMO_READ_TIMEOUT:30s}

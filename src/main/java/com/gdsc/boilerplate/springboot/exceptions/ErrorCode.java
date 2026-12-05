@@ -33,11 +33,6 @@ public enum ErrorCode {
         "error.email_already_exists",
         "Email already exists"
     ),
-    PAYMENT_GATEWAY_ERROR(
-        "PAYMENT_GATEWAY_ERROR",
-        "error.payment_gateway_error",
-        "The upstream payment service could not complete the request"
-    ),
     INTERNAL_SERVER_ERROR(
         "INTERNAL_SERVER_ERROR",
         "error.internal_server_error",
