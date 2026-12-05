@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "payment.momo.return-url=https://merchant.invalid/return",
         "payment.momo.notify-url=https://merchant.invalid/notify",
         "payment.momo.read-timeout=900ms",
-        "jwt.secretKey=e2e-jwt-secret"
+        "jwt.secretKey=test-only-signing-key-for-integration-tests"
 })
 @AutoConfigureRestTestClient
 class MoMoHttpPostgresEndToEndTest {
