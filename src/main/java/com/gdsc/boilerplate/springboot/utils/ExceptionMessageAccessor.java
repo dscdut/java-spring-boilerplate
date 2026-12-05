@@ -1,7 +1,8 @@
 package com.gdsc.boilerplate.springboot.utils;
 
+import com.gdsc.boilerplate.springboot.configuration.AppProperties;
+import com.gdsc.boilerplate.springboot.exceptions.ErrorCode;
 import java.util.Locale;
-import java.util.Objects;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -10,22 +11,33 @@ import org.springframework.stereotype.Service;
 public class ExceptionMessageAccessor {
 
     private final MessageSource messageSource;
+    private final Locale defaultLocale;
 
-    ExceptionMessageAccessor(
-        @Qualifier("exceptionMessageSource") MessageSource messageSource
+    public ExceptionMessageAccessor(
+        @Qualifier("exceptionMessageSource") MessageSource messageSource,
+        AppProperties appProperties
     ) {
         this.messageSource = messageSource;
+        this.defaultLocale = Locale.forLanguageTag(
+            appProperties.getDefaultLocale()
+        );
     }
 
-    public String getMessage(Locale locale, String key, Object... parameter) {
-        if (Objects.isNull(locale)) {
-            return messageSource.getMessage(
-                key,
-                parameter,
-                ProjectConstants.DEFAULT_LOCALE
-            );
-        }
+    public String getMessage(ErrorCode errorCode, Object... parameters) {
+        return getMessage(defaultLocale, errorCode, parameters);
+    }
 
-        return messageSource.getMessage(key, parameter, locale);
+    public String getMessage(
+        Locale locale,
+        ErrorCode errorCode,
+        Object... parameters
+    ) {
+        Locale targetLocale = locale == null ? defaultLocale : locale;
+        return messageSource.getMessage(
+            errorCode.messageKey(),
+            parameters,
+            errorCode.defaultMessage(),
+            targetLocale
+        );
     }
 }

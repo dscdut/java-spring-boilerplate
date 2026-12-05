@@ -2,7 +2,6 @@ package com.gdsc.boilerplate.springboot.service;
 
 import com.gdsc.boilerplate.springboot.exceptions.EmailAlreadyExistsException;
 import com.gdsc.boilerplate.springboot.repository.UserRepository;
-import com.gdsc.boilerplate.springboot.security.dto.RegistrationRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

@@ -1,26 +1,32 @@
 package com.gdsc.boilerplate.springboot.security.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.gdsc.boilerplate.springboot.utils.ValidationPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
 
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record RegistrationRequest(
     @Pattern(
-        regexp = "^[a-zA-Z]+([ '-][a-zA-Z]+)*$",
+        regexp = ValidationPatterns.FULL_NAME_REGEXP,
         message = "{fullname_invalid}"
     )
     @NotEmpty(message = "{fullname_not_empty}")
     @Schema(example = "Jane Doe")
-    String full_name,
+    @JsonProperty("full_name")
+    String fullName,
     @NotEmpty(message = "{email_not_empty}")
     @Pattern(
-        regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+        regexp = ValidationPatterns.EMAIL_REGEXP,
         message = "{email_invalid}"
     )
     @Schema(example = "jane.doe@example.com")
     String email,
     @Pattern(
-        regexp = "^(?=.*[0-9])(?=.*[A-Z]).{7,50}$",
+        regexp = ValidationPatterns.PASSWORD_REGEXP,
         message = "{password_invalid}"
     )
     @NotEmpty(message = "{password_not_empty}")
@@ -28,16 +34,17 @@ public record RegistrationRequest(
     String password,
     @NotEmpty(message = "{registration_confirm_password_not_empty}")
     @Schema(example = "Password1")
-    String confirm_password
+    @JsonProperty("confirm_password")
+    String confirmPassword
 ) {
     @Override
     public String toString() {
         return (
-            "RegistrationRequest[full_name=" +
-            full_name +
+            "RegistrationRequest[fullName=" +
+            fullName +
             ", email=" +
             email +
-            ", password=[REDACTED], confirm_password=[REDACTED]]"
+            ", password=[REDACTED], confirmPassword=[REDACTED]]"
         );
     }
 }

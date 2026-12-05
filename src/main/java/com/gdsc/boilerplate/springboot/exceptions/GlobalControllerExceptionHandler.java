@@ -1,11 +1,13 @@
 package com.gdsc.boilerplate.springboot.exceptions;
 
+import com.gdsc.boilerplate.springboot.utils.ExceptionMessageAccessor;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,19 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class GlobalControllerExceptionHandler {
 
     private static final Pattern CAMEL = Pattern.compile("([a-z0-9])([A-Z])");
+
+    private final ExceptionMessageAccessor messageAccessor;
+
+    public GlobalControllerExceptionHandler() {
+        this.messageAccessor = null;
+    }
+
+    @Autowired
+    public GlobalControllerExceptionHandler(
+        ExceptionMessageAccessor messageAccessor
+    ) {
+        this.messageAccessor = messageAccessor;
+    }
 
     @ExceptionHandler({
         MethodArgumentNotValidException.class,
@@ -79,7 +94,10 @@ public class GlobalControllerExceptionHandler {
         }
         return response(
             HttpStatus.BAD_REQUEST,
-            ApiErrorResponse.validation("Request validation failed", fields)
+            ApiErrorResponse.validation(
+                resolveMessage(ErrorCode.VALIDATION_FAILED),
+                fields
+            )
         );
     }
 
@@ -88,11 +106,7 @@ public class GlobalControllerExceptionHandler {
         AuthenticationException.class,
     })
     ResponseEntity<ApiErrorResponse> unauthorized(Exception ex) {
-        return error(
-            HttpStatus.UNAUTHORIZED,
-            "UNAUTHORIZED",
-            "Authentication is required or invalid"
-        );
+        return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED);
     }
 
     @ExceptionHandler({
@@ -102,33 +116,29 @@ public class GlobalControllerExceptionHandler {
         NotFoundException.class,
     })
     ResponseEntity<ApiErrorResponse> notFound(Exception ex) {
-        return error(
-            HttpStatus.NOT_FOUND,
-            "NOT_FOUND",
-            "The requested resource was not found"
-        );
+        return error(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND);
     }
 
     @ExceptionHandler(EmailAlreadyExistsException.class)
     ResponseEntity<ApiErrorResponse> conflict(Exception ex) {
-        return error(
-            HttpStatus.CONFLICT,
-            "EMAIL_ALREADY_EXISTS",
-            "Email already exists"
-        );
+        return error(HttpStatus.CONFLICT, ErrorCode.EMAIL_ALREADY_EXISTS);
     }
 
     @ExceptionHandler(PaymentGatewayException.class)
-    ResponseEntity<ApiErrorResponse> upstream(PaymentGatewayException ex) {
+    public ResponseEntity<ApiErrorResponse> upstream(
+        PaymentGatewayException ex
+    ) {
         var response = ResponseEntity.status(HttpStatus.BAD_GATEWAY);
-        if (ex.getLocalOrderId() != null) response.header(
-            HttpHeaders.LOCATION,
-            "/api/orders/payments/" + ex.getLocalOrderId() + "/capture"
-        );
+        if (ex.getLocalOrderId() != null) {
+            response.header(
+                HttpHeaders.LOCATION,
+                "/api/orders/payments/" + ex.getLocalOrderId() + "/capture"
+            );
+        }
         return response.body(
             ApiErrorResponse.of(
-                "PAYMENT_GATEWAY_ERROR",
-                "The upstream payment service could not complete the request"
+                ErrorCode.PAYMENT_GATEWAY_ERROR.code(),
+                resolveMessage(ErrorCode.PAYMENT_GATEWAY_ERROR)
             )
         );
     }
@@ -138,11 +148,7 @@ public class GlobalControllerExceptionHandler {
         AccessDeniedException.class,
     })
     ResponseEntity<ApiErrorResponse> forbidden(Exception ex) {
-        return error(
-            HttpStatus.FORBIDDEN,
-            "FORBIDDEN",
-            "You do not have permission to perform this action"
-        );
+        return error(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN);
     }
 
     @ExceptionHandler(InvalidSyntaxException.class)
@@ -150,7 +156,7 @@ public class GlobalControllerExceptionHandler {
         return response(
             HttpStatus.BAD_REQUEST,
             ApiErrorResponse.validation(
-                "Request validation failed",
+                resolveMessage(ErrorCode.VALIDATION_FAILED),
                 ex.getFields()
             )
         );
@@ -162,43 +168,46 @@ public class GlobalControllerExceptionHandler {
             ex instanceof HttpMessageNotReadableException ||
             ex instanceof MethodArgumentTypeMismatchException
         ) {
-            return error(
-                HttpStatus.BAD_REQUEST,
-                "INVALID_REQUEST",
-                "Request is invalid"
-            );
+            return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST);
         }
         if (ex instanceof ErrorResponse errorResponse) {
             HttpStatus status = HttpStatus.valueOf(
                 errorResponse.getStatusCode().value()
             );
-            String code = switch (status) {
-                case NOT_FOUND -> "NOT_FOUND";
-                case METHOD_NOT_ALLOWED -> "METHOD_NOT_ALLOWED";
-                case UNSUPPORTED_MEDIA_TYPE -> "UNSUPPORTED_MEDIA_TYPE";
-                case BAD_REQUEST -> "INVALID_REQUEST";
-                default -> "REQUEST_ERROR";
+            ErrorCode errorCode = switch (status) {
+                case NOT_FOUND -> ErrorCode.NOT_FOUND;
+                case METHOD_NOT_ALLOWED -> ErrorCode.METHOD_NOT_ALLOWED;
+                case UNSUPPORTED_MEDIA_TYPE -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+                case BAD_REQUEST -> ErrorCode.INVALID_REQUEST;
+                default -> ErrorCode.REQUEST_ERROR;
             };
             return response(
                 status,
                 errorResponse.getHeaders(),
-                ApiErrorResponse.of(code, status.getReasonPhrase())
+                ApiErrorResponse.of(errorCode.code(), status.getReasonPhrase())
             );
         }
         log.error("Unhandled request failure", ex);
         return error(
             HttpStatus.INTERNAL_SERVER_ERROR,
-            "INTERNAL_SERVER_ERROR",
-            "An unexpected error occurred"
+            ErrorCode.INTERNAL_SERVER_ERROR
         );
     }
 
     private ResponseEntity<ApiErrorResponse> error(
         HttpStatus status,
-        String code,
-        String message
+        ErrorCode errorCode
     ) {
-        return response(status, ApiErrorResponse.of(code, message));
+        return response(
+            status,
+            ApiErrorResponse.of(errorCode.code(), resolveMessage(errorCode))
+        );
+    }
+
+    private String resolveMessage(ErrorCode errorCode) {
+        return messageAccessor != null
+            ? messageAccessor.getMessage(errorCode)
+            : errorCode.defaultMessage();
     }
 
     private ResponseEntity<ApiErrorResponse> response(

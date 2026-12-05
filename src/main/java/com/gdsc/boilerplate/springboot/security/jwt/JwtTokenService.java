@@ -1,12 +1,8 @@
 package com.gdsc.boilerplate.springboot.security.jwt;
 
-import com.gdsc.boilerplate.springboot.model.User;
-import com.gdsc.boilerplate.springboot.security.dto.AuthenticatedUserDto;
 import com.gdsc.boilerplate.springboot.security.dto.LoginRequest;
 import com.gdsc.boilerplate.springboot.security.dto.LoginResponse;
-import com.gdsc.boilerplate.springboot.security.dto.UserPrinciple;
-import com.gdsc.boilerplate.springboot.security.mapper.AuthenticationMapper;
-import com.gdsc.boilerplate.springboot.service.UserService;
+import com.gdsc.boilerplate.springboot.security.dto.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -19,29 +15,26 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class JwtTokenService {
 
-    private final UserService userService;
-
     private final JwtTokenManager jwtTokenManager;
 
     private final AuthenticationManager authenticationManager;
 
     public LoginResponse getLoginResponse(LoginRequest loginRequest) {
-        final String email = loginRequest.email();
-        final String password = loginRequest.password();
+        final UsernamePasswordAuthenticationToken authToken =
+            new UsernamePasswordAuthenticationToken(
+                loginRequest.email(),
+                loginRequest.password()
+            );
 
-        final UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken =
-            new UsernamePasswordAuthenticationToken(email, password);
-
-        // Xác thực từ username và password.
         Authentication authentication = authenticationManager.authenticate(
-            usernamePasswordAuthenticationToken
+            authToken
         );
 
-        UserPrinciple userPrinciple =
-            (UserPrinciple) authentication.getPrincipal();
-        final String token = jwtTokenManager.generateToken(userPrinciple);
+        UserPrincipal userPrincipal =
+            (UserPrincipal) authentication.getPrincipal();
+        final String token = jwtTokenManager.generateToken(userPrincipal);
 
-        log.info("{} has successfully logged in!", userPrinciple.getUsername());
+        log.info("{} has successfully logged in!", userPrincipal.getUsername());
 
         return new LoginResponse(token);
     }

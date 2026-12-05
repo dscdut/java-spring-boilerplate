@@ -1,5 +1,6 @@
 package com.gdsc.boilerplate.springboot.service;
 
+import com.gdsc.boilerplate.springboot.configuration.AppProperties;
 import com.gdsc.boilerplate.springboot.configuration.dto.PageDto;
 import com.gdsc.boilerplate.springboot.dto.request.UpdateUserRequest;
 import com.gdsc.boilerplate.springboot.dto.request.UserUpdateInformationRequest;
@@ -7,22 +8,16 @@ import com.gdsc.boilerplate.springboot.dto.response.UpdateUserResponse;
 import com.gdsc.boilerplate.springboot.dto.response.UserInfoResponse;
 import com.gdsc.boilerplate.springboot.exceptions.EmailAlreadyExistsException;
 import com.gdsc.boilerplate.springboot.exceptions.InternalServerException;
-import com.gdsc.boilerplate.springboot.exceptions.InvalidAuthenticationException;
 import com.gdsc.boilerplate.springboot.exceptions.UnauthorizedAdminDeleteOtherAdminsException;
 import com.gdsc.boilerplate.springboot.exceptions.UserIdNotExistsException;
-import com.gdsc.boilerplate.springboot.maper.user.UserMapper;
+import com.gdsc.boilerplate.springboot.mapper.user.UserMapper;
 import com.gdsc.boilerplate.springboot.model.Role;
 import com.gdsc.boilerplate.springboot.model.User;
 import com.gdsc.boilerplate.springboot.repository.UserRepository;
-import com.gdsc.boilerplate.springboot.security.dto.AuthenticatedUserDto;
 import com.gdsc.boilerplate.springboot.security.dto.RegistrationRequest;
 import com.gdsc.boilerplate.springboot.security.dto.RegistrationResponse;
 import com.gdsc.boilerplate.springboot.security.mapper.AuthenticationMapper;
-import com.gdsc.boilerplate.springboot.security.mapper.RoleMapper;
 import com.gdsc.boilerplate.springboot.security.service.RoleService;
-import com.gdsc.boilerplate.springboot.utils.ProjectConstants;
-import java.util.Optional;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -31,34 +26,27 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
 
-    private static final String EMAIL_UNIQUE_CONSTRAINT =
-        "uk6dotkott2kjsp8vw4d0m25fb7";
-
-    private static final String REGISTRATION_SUCCESSFUL =
-        "registration_successful";
-
     private final UserRepository userRepository;
-
     private final BCryptPasswordEncoder bCryptPasswordEncoder;
-
     private final UserValidationService userValidationService;
-
     private final RoleService roleService;
+    private final AppProperties appProperties;
 
     @Override
+    @Transactional(readOnly = true)
     public User findByEmail(String email) {
-        User user = userRepository.findByEmail(email);
-
-        return user;
+        return userRepository.findByEmail(email);
     }
 
     @Override
+    @Transactional
     public RegistrationResponse registration(
         RegistrationRequest registrationRequest
     ) {
@@ -69,62 +57,36 @@ public class UserServiceImpl implements UserService {
         );
         user.setPassword(bCryptPasswordEncoder.encode(user.getPassword()));
 
-        final Role role = roleService.findByName(ProjectConstants.ROLE_MEMBER);
-        final Role roleMap = RoleMapper.INSTANCE.convertToRole(
-            role.getId(),
-            role.getName()
+        final Role memberRole = roleService.findByName(
+            appProperties.getRoles().getMember()
         );
-
-        user.setRole(roleMap);
+        if (memberRole == null) {
+            throw new IllegalStateException(
+                "Configured default member role does not exist: " +
+                appProperties.getRoles().getMember()
+            );
+        }
+        user.setRole(memberRole);
 
         try {
-            final String fullname = registrationRequest.full_name();
-            final String email = registrationRequest.email();
-
-            user.setFullname(fullname);
             User savedUser = userRepository.saveAndFlush(user);
-            Long userId = savedUser.getId();
-
-            log.info("{} registered successfully!", email);
-
-            return new RegistrationResponse(userId, email, fullname);
+            log.info("{} registered successfully!", savedUser.getEmail());
+            return new RegistrationResponse(
+                savedUser.getId(),
+                savedUser.getEmail(),
+                savedUser.getFullname()
+            );
         } catch (DataIntegrityViolationException e) {
-            if (
-                isEmailConstraintViolation(e)
-            ) throw new EmailAlreadyExistsException();
+            if (isEmailConstraintViolation(e)) {
+                throw new EmailAlreadyExistsException();
+            }
+            log.error("Database constraint violation during registration", e);
             throw new InternalServerException();
-        } catch (Exception e) {
-            throw new InternalServerException();
         }
     }
 
     @Override
-    public AuthenticatedUserDto findAuthenticatedUserById(Long id) {
-        final User user = userRepository.findById(id).orElse(null);
-
-        if (user == null) {
-            throw new InvalidAuthenticationException();
-        }
-
-        return AuthenticationMapper.INSTANCE.convertToAuthenticatedUserDto(
-            user
-        );
-    }
-
-    @Override
-    public AuthenticatedUserDto findAuthenticatedUserByEmail(String email) {
-        final User user = findByEmail(email);
-
-        if (user == null) {
-            throw new InvalidAuthenticationException();
-        }
-
-        return AuthenticationMapper.INSTANCE.convertToAuthenticatedUserDto(
-            user
-        );
-    }
-
-    @Override
+    @Transactional(readOnly = true)
     public PageDto<UserInfoResponse> getPage(Pageable pageable) {
         Page<User> page = userRepository.findAll(pageable);
         return new PageDto<>(
@@ -133,67 +95,60 @@ public class UserServiceImpl implements UserService {
                 .getContent()
                 .stream()
                 .map(UserMapper.INSTANCE::convertToUserInfoResponse)
-                .collect(Collectors.toList())
+                .toList()
         );
     }
 
     @Override
+    @Transactional
     public void deleteUserById(Long id) {
-        User user = this.findById(id);
+        User user = findById(id);
 
-        if (user.getRole().getName().equals(ProjectConstants.ROLE_ADMIN)) {
+        if (
+            appProperties
+                .getRoles()
+                .getAdmin()
+                .equals(user.getRole().getName())
+        ) {
             throw new UnauthorizedAdminDeleteOtherAdminsException();
         }
 
-        try {
-            userRepository.deleteById(id);
-        } catch (Exception e) {
-            throw new InternalServerException();
-        }
+        userRepository.deleteById(id);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public User findById(Long id) {
-        Optional<User> optionalUser = userRepository.findById(id);
-
-        if (optionalUser.isEmpty()) {
-            throw new UserIdNotExistsException();
-        }
-
-        return optionalUser.get();
+        return userRepository
+            .findById(id)
+            .orElseThrow(UserIdNotExistsException::new);
     }
 
     @Override
+    @Transactional
     public UpdateUserResponse updateUser(
         Long id,
         UpdateUserRequest updateUserRequest
     ) {
         userValidationService.checkEmail(updateUserRequest.email(), id);
         final User user = findById(id);
-        final Role role = roleService.findById(updateUserRequest.role_id());
+        final Role role = roleService.findById(updateUserRequest.roleId());
         user.setEmail(updateUserRequest.email());
-        user.setFullname(updateUserRequest.full_name());
-        user.setRole(
-            RoleMapper.INSTANCE.convertToRole(
-                updateUserRequest.role_id(),
-                role.getName()
-            )
-        );
+        user.setFullname(updateUserRequest.fullName());
+        user.setRole(role);
         return saveProfile(user, role);
     }
 
     @Override
+    @Transactional
     public UpdateUserResponse updateInformationByUser(
         Long userId,
-        UserUpdateInformationRequest userUpdateInformationRequest
+        UserUpdateInformationRequest request
     ) {
         final User user = findById(userId);
-        userValidationService.checkEmail(
-            userUpdateInformationRequest.email(),
-            user.getId()
-        );
-        user.setEmail(userUpdateInformationRequest.email());
-        user.setFullname(userUpdateInformationRequest.full_name());
+        userValidationService.checkEmail(request.email(), user.getId());
+        user.setEmail(request.email());
+        user.setFullname(request.fullName());
         return saveProfile(user, user.getRole());
     }
 
@@ -201,9 +156,10 @@ public class UserServiceImpl implements UserService {
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            if (
-                isEmailConstraintViolation(e)
-            ) throw new EmailAlreadyExistsException();
+            if (isEmailConstraintViolation(e)) {
+                throw new EmailAlreadyExistsException();
+            }
+            log.error("Database constraint violation during profile update", e);
             throw new InternalServerException();
         }
         return new UpdateUserResponse(
@@ -215,11 +171,16 @@ public class UserServiceImpl implements UserService {
     }
 
     private boolean isEmailConstraintViolation(Throwable error) {
+        String constraintName = appProperties
+            .getDatabase()
+            .getEmailUniqueConstraint();
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
             if (
                 cause instanceof ConstraintViolationException violation &&
-                EMAIL_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())
-            ) return true;
+                constraintName.equalsIgnoreCase(violation.getConstraintName())
+            ) {
+                return true;
+            }
         }
         return false;
     }

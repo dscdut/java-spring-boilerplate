@@ -1,6 +1,5 @@
 package com.gdsc.boilerplate.springboot.configuration;
 
-import com.gdsc.boilerplate.springboot.utils.ProjectConstants;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,46 +10,33 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 public class MessageConfiguration {
 
     @Bean
-    MessageSource generalMessageSource() {
-        final ReloadableResourceBundleMessageSource messageSource =
-            new ReloadableResourceBundleMessageSource();
-        messageSource.setBasename(
-            "classpath:/messages/general/GeneralMessages"
-        );
-        messageSource.setDefaultEncoding(ProjectConstants.DEFAULT_ENCODING);
-
-        return messageSource;
-    }
-
-    @Bean
-    MessageSource exceptionMessageSource() {
+    MessageSource exceptionMessageSource(AppProperties appProperties) {
         final ReloadableResourceBundleMessageSource messageSource =
             new ReloadableResourceBundleMessageSource();
         messageSource.setBasename(
             "classpath:/messages/exception/ExceptionMessages"
         );
-        messageSource.setDefaultEncoding(ProjectConstants.DEFAULT_ENCODING);
-
+        messageSource.setDefaultEncoding(appProperties.getDefaultEncoding());
         return messageSource;
     }
 
     @Bean
-    public MessageSource validationMessageSource() {
+    public MessageSource validationMessageSource(AppProperties appProperties) {
         final ReloadableResourceBundleMessageSource messageSource =
             new ReloadableResourceBundleMessageSource();
         messageSource.setBasename(
             "classpath:/messages/validation/ValidationMessages"
         );
-        messageSource.setDefaultEncoding(ProjectConstants.DEFAULT_ENCODING);
-
+        messageSource.setDefaultEncoding(appProperties.getDefaultEncoding());
         return messageSource;
     }
 
     @Bean
-    public LocalValidatorFactoryBean getValidator() {
+    public LocalValidatorFactoryBean getValidator(
+        MessageSource validationMessageSource
+    ) {
         final LocalValidatorFactoryBean bean = new LocalValidatorFactoryBean();
-        bean.setValidationMessageSource(validationMessageSource());
-
+        bean.setValidationMessageSource(validationMessageSource);
         return bean;
     }
 }

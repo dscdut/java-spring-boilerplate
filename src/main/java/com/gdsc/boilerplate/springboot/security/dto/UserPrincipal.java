@@ -1,7 +1,6 @@
 package com.gdsc.boilerplate.springboot.security.dto;
 
 import com.gdsc.boilerplate.springboot.model.User;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -9,36 +8,33 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-public class UserPrinciple implements UserDetails {
+public class UserPrincipal implements UserDetails {
 
     private static final long serialVersionUID = 1L;
 
-    private Long id;
+    private final Long id;
+    private final String username;
+    private final String password;
+    private final Collection<? extends GrantedAuthority> authorities;
 
-    private String username;
-
-    private String password;
-
-    private Collection<? extends GrantedAuthority> roles;
-
-    public UserPrinciple(
+    public UserPrincipal(
         Long id,
         String password,
         String username,
-        Collection<? extends GrantedAuthority> roles
+        Collection<? extends GrantedAuthority> authorities
     ) {
         this.id = id;
         this.username = username;
         this.password = password;
-        this.roles = roles;
+        this.authorities = authorities;
     }
 
-    public static UserPrinciple build(User user) {
-        List<GrantedAuthority> authorities = new ArrayList<GrantedAuthority>();
+    public static UserPrincipal build(User user) {
+        List<GrantedAuthority> authorities = List.of(
+            new SimpleGrantedAuthority(user.getRole().getName())
+        );
 
-        authorities.add(new SimpleGrantedAuthority(user.getRole().getName()));
-
-        return new UserPrinciple(
+        return new UserPrincipal(
             user.getId(),
             user.getPassword(),
             user.getEmail(),
@@ -62,7 +58,7 @@ public class UserPrinciple implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return roles;
+        return authorities;
     }
 
     @Override
@@ -89,13 +85,12 @@ public class UserPrinciple implements UserDetails {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
-
-        UserPrinciple user = (UserPrinciple) o;
-        return Objects.equals(id, user.id);
+        UserPrincipal that = (UserPrincipal) o;
+        return Objects.equals(id, that.id);
     }
 
     @Override
     public int hashCode() {
-        return super.hashCode();
+        return Objects.hashCode(id);
     }
 }

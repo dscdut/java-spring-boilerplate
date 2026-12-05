@@ -1,3 +1,13 @@
 package com.gdsc.boilerplate.springboot.dto.response;
 
-public record UserInfoResponse(Long id, String full_name, String email, RoleDto role) {}
+import com.fasterxml.jackson.annotation.JsonProperty;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
+
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+public record UserInfoResponse(
+    Long id,
+    @JsonProperty("full_name") String fullName,
+    String email,
+    RoleDto role
+) {}

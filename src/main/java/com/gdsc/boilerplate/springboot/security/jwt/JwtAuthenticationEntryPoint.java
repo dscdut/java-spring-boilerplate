@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.security.jwt;
 
 import com.gdsc.boilerplate.springboot.exceptions.ApiErrorWriter;
+import com.gdsc.boilerplate.springboot.exceptions.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -24,11 +25,6 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
         HttpServletResponse response,
         AuthenticationException exception
     ) throws IOException {
-        errors.write(
-            response,
-            HttpStatus.UNAUTHORIZED,
-            "UNAUTHORIZED",
-            "Authentication is required or invalid"
-        );
+        errors.write(response, HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED);
     }
 }

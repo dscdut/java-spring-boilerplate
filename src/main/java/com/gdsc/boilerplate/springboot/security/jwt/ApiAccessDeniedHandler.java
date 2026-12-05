@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.security.jwt;
 
 import com.gdsc.boilerplate.springboot.exceptions.ApiErrorWriter;
+import com.gdsc.boilerplate.springboot.exceptions.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -24,11 +25,6 @@ public class ApiAccessDeniedHandler implements AccessDeniedHandler {
         HttpServletResponse response,
         AccessDeniedException exception
     ) throws IOException {
-        errors.write(
-            response,
-            HttpStatus.FORBIDDEN,
-            "FORBIDDEN",
-            "You do not have permission to perform this action"
-        );
+        errors.write(response, HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN);
     }
 }

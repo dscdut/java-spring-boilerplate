@@ -1,11 +1,12 @@
 package com.gdsc.boilerplate.springboot.security.jwt;
 
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.gdsc.boilerplate.springboot.configuration.SecurityProperties;
 import com.gdsc.boilerplate.springboot.exceptions.ApiErrorWriter;
+import com.gdsc.boilerplate.springboot.exceptions.ErrorCode;
 import com.gdsc.boilerplate.springboot.exceptions.InvalidAuthenticationException;
-import com.gdsc.boilerplate.springboot.security.dto.UserPrinciple;
+import com.gdsc.boilerplate.springboot.security.dto.UserPrincipal;
 import com.gdsc.boilerplate.springboot.security.service.UserDetailsServiceImpl;
-import com.gdsc.boilerplate.springboot.security.utils.SecurityConstants;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +14,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,7 +31,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenManager jwtTokenManager;
-
+    private final JwtProperties jwtProperties;
+    private final SecurityProperties securityProperties;
     private final UserDetailsServiceImpl userDetailsService;
     private final JwtAuthenticationEntryPoint entryPoint;
     private final ApiErrorWriter errors;
@@ -43,21 +46,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String requestURI = req.getRequestURI();
 
         if (
-            "POST".equals(req.getMethod()) &&
-            (requestURI.equals("/auth/login") ||
-                requestURI.equals("/auth/register"))
+            HttpMethod.POST.matches(req.getMethod()) &&
+            securityProperties.getPublicPostPaths().contains(requestURI)
         ) {
             chain.doFilter(req, res);
             return;
         }
 
-        final String header = req.getHeader(SecurityConstants.HEADER_STRING);
-        if (
-            header != null && header.startsWith(SecurityConstants.TOKEN_PREFIX)
-        ) {
-            final String authToken = header.substring(
-                SecurityConstants.TOKEN_PREFIX.length()
-            );
+        final String header = req.getHeader(jwtProperties.getHeaderName());
+        final String tokenPrefix = jwtProperties.getTokenPrefix();
+        if (header != null && header.startsWith(tokenPrefix)) {
+            final String authToken = header.substring(tokenPrefix.length());
             final Long userId;
             try {
                 userId = jwtTokenManager.getUserIdFromToken(authToken);
@@ -74,7 +73,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext();
             if (securityContext.getAuthentication() == null) {
                 try {
-                    final UserPrinciple userDetails =
+                    final UserPrincipal userDetails =
                         userDetailsService.loadUserByUserId(userId);
                     final UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
@@ -103,8 +102,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     errors.write(
                         res,
                         HttpStatus.INTERNAL_SERVER_ERROR,
-                        "INTERNAL_SERVER_ERROR",
-                        "An unexpected error occurred"
+                        ErrorCode.INTERNAL_SERVER_ERROR
                     );
                     return;
                 }

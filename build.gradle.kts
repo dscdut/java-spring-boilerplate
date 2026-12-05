@@ -34,6 +34,9 @@ dependencies {
     // Persist entities with Spring Data JPA and Hibernate.
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 
+    // Manage database schema migrations with Liquibase.
+    implementation("org.springframework.boot:spring-boot-starter-liquibase")
+
     // Validate request fields with Jakarta Validation.
     implementation("org.springframework.boot:spring-boot-starter-validation")
 
@@ -53,16 +56,10 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     // Declare mappings between entities and DTOs.
-    implementation("org.mapstruct:mapstruct:1.5.3.Final")
+    implementation("org.mapstruct:mapstruct:1.6.3")
 
     // Generate OpenAPI documentation and serve Swagger UI.
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
-
-    // Send HTTP requests to the MoMo API.
-    implementation("com.squareup.okhttp3:okhttp:3.14.9")
-
-    // Read and write JSON payloads for MoMo.
-    implementation("com.google.code.gson:gson")
 
     // Make Lombok annotations available during compilation.
     compileOnly("org.projectlombok:lombok")
@@ -74,7 +71,7 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
 
     // Generate implementations of MapStruct mapper interfaces.
-    annotationProcessor("org.mapstruct:mapstruct-processor:1.5.3.Final")
+    annotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
 
     // Add Spring Boot test support, JUnit, AssertJ and Mockito.
     testImplementation("org.springframework.boot:spring-boot-starter-test")

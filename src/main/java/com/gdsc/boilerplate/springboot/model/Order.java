@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,37 +24,40 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "orders")
+@Table(
+    name = "orders",
+    uniqueConstraints = @UniqueConstraint(name = "uk_orders_payment_order_id", columnNames = "payment_order_id")
+)
 public class Order extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column
+    @Column(name = "customer_name", nullable = false)
     private String customerName;
 
-    @Column
+    @Column(name = "customer_phone", nullable = false, length = 50)
     private String customerPhone;
 
-    @Column
+    @Column(nullable = false)
     private Long amount;
 
-    @Column
+    @Column(nullable = false, length = 16)
     private String currency;
 
-    @Column
+    @Column(name = "payment_order_id")
     private String paymentOrderId;
 
-    @Column
+    @Column(name = "payment_status", nullable = false, length = 32)
     @Enumerated(EnumType.STRING)
     private PaymentStatus paymentStatus;
 
-    @ManyToOne
-    @JoinColumn(name = "user_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne
-    @JoinColumn(name = "payment_method_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "payment_method_id", nullable = false)
     private PaymentMethod paymentMethod;
 }

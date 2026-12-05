@@ -1,12 +1,28 @@
 package com.gdsc.boilerplate.springboot.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.gdsc.boilerplate.springboot.utils.ValidationPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;
+import tools.jackson.databind.PropertyNamingStrategies;
+import tools.jackson.databind.annotation.JsonNaming;
 
+@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record UserUpdateInformationRequest(
-    @Pattern(regexp = "^[a-zA-Z]+([ '-][a-zA-Z]+)*$", message = "{fullname_invalid}")
-    @NotEmpty(message = "{fullname_not_empty}") @Schema(example = "string") String full_name,
+    @Pattern(
+        regexp = ValidationPatterns.FULL_NAME_REGEXP,
+        message = "{fullname_invalid}"
+    )
+    @NotEmpty(message = "{fullname_not_empty}")
+    @Schema(example = "Jane Doe")
+    @JsonProperty("full_name")
+    String fullName,
     @NotEmpty(message = "{email_not_empty}")
-    @Pattern(regexp = "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "{email_invalid}")
-    @Schema(example = "string") String email) {}
+    @Pattern(
+        regexp = ValidationPatterns.EMAIL_REGEXP,
+        message = "{email_invalid}"
+    )
+    @Schema(example = "jane.doe@example.com")
+    String email
+) {}

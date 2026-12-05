@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.maper.order;
+package com.gdsc.boilerplate.springboot.mapper.order;
 
 import com.gdsc.boilerplate.springboot.dto.response.CreateOrderResponse;
 import com.gdsc.boilerplate.springboot.dto.response.OrderInfoResponse;
