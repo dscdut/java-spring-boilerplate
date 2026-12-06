@@ -1,0 +1,46 @@
+package com.gdsc.boilerplate.springboot.account.application;
+
+import com.gdsc.boilerplate.springboot.account.contract.AccountPolicy;
+import com.gdsc.boilerplate.springboot.account.model.User;
+import com.gdsc.boilerplate.springboot.account.persistence.AccountWriter;
+import com.gdsc.boilerplate.springboot.account.persistence.RoleRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class RegistrationService {
+
+    private final AccountWriter accountWriter;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Transactional
+    public AccountView register(
+        String fullName,
+        String email,
+        String password
+    ) {
+        accountWriter.checkEmail(email);
+        var memberRole = roleRepository.findByName(AccountPolicy.MEMBER);
+        if (memberRole == null) {
+            throw new IllegalStateException(
+                "Missing seeded role " + AccountPolicy.MEMBER
+            );
+        }
+
+        var user = User.register(
+            fullName,
+            email,
+            passwordEncoder.encode(password),
+            memberRole
+        );
+        var savedUser = accountWriter.save(user);
+        log.info("{} registered successfully!", savedUser.getEmail());
+        return AccountView.from(savedUser);
+    }
+}
