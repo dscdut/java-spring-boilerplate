@@ -79,6 +79,9 @@ dependencies {
     // Run integration tests against PostgreSQL in Docker.
     testImplementation("org.testcontainers:testcontainers-postgresql")
 
+    // Verify package dependencies against the agreed module boundaries.
+    testImplementation("com.tngtech.archunit:archunit:1.4.1")
+
     // Launch JUnit Platform tests at runtime.
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
