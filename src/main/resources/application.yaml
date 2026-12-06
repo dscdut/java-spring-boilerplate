@@ -17,15 +17,10 @@ spring:
 app:
   default-encoding: ${APP_DEFAULT_ENCODING:UTF-8}
   default-locale: ${APP_DEFAULT_LOCALE:en}
-  roles:
-    admin: ${APP_ROLE_ADMIN:ADMIN}
-    member: ${APP_ROLE_MEMBER:MEMBER}
   pagination:
     default-page: ${APP_PAGINATION_DEFAULT_PAGE:1}
     default-page-size: ${APP_PAGINATION_DEFAULT_PAGE_SIZE:10}
     max-page-size: ${APP_PAGINATION_MAX_PAGE_SIZE:100}
-  database:
-    email-unique-constraint: ${APP_DB_EMAIL_UNIQUE_CONSTRAINT:uk_users_email}
 
 security:
   public-post-paths:
