@@ -56,7 +56,7 @@ Creates a member account. The route is public. Send `Content-Type: application/j
 | --- | --- |
 | `full_name` | ASCII letters, optionally separated by individual spaces, apostrophes or hyphens. |
 | `email` | A valid email in the accepted format. Each account has a unique email. |
-| `password` | 7–50 characters, including an uppercase ASCII letter and a digit. |
+| `password` | 7–50 characters, including an uppercase ASCII letter and a digit. The UTF-8 encoding must fit in 72 bytes. A longer encoding produces the field error `password / INVALID_LENGTH`. |
 | `confirm_password` | Must match `password`. |
 
 **Request**
@@ -101,7 +101,15 @@ Application endpoints return JSON under `data`, except for the empty 204 respons
 | `PUT /admin/users/{id}` | ADMIN | 200 | Updated user |
 | `DELETE /admin/users/{id}` | ADMIN | 204 | Empty body |
 
-A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). An empty collection returns `{"data":{"total":0,"items":[]}}`.
+A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). The maximum page size defaults to 100 and can be set with `APP_PAGINATION_MAX_PAGE_SIZE`. A larger request returns HTTP 400 with the field error `page_size / OUT_OF_RANGE`. An empty collection returns `{"data":{"total":0,"items":[]}}`.
+
+`PUT /users` updates the authenticated member's `full_name` and `email`. The bearer token identifies the account by its ID, including after an email change. A successful update returns the current profile under `data`. An email owned by another account returns HTTP 409 with `EMAIL_ALREADY_EXISTS`.
+
+Login attempts with a password longer than 72 UTF-8 bytes return the same HTTP 401 as other invalid credentials. An internal failure while retrieving credentials returns HTTP 500 with `INTERNAL_SERVER_ERROR`. Clients can retry after service recovery.
+
+Both update endpoints return HTTP 409 with `ACCOUNT_WRITE_CONFLICT` if a competing transaction changes a field this request is writing, or deletes the account after it was loaded. The losing request is rolled back in full. Refresh the account and reconcile the intended edits before resubmitting. Transactions changing separate fields, such as a name and a role, can both commit. Conflict detection begins when the service loads the account in the current request.
+
+`DELETE /admin/users/{id}` checks the role while holding a row lock. If promotion commits first, deletion returns 403 and the admin account is preserved. If deletion commits first, a promotion that already loaded the account returns 409. A subsequent update to the missing account returns 404.
 
 **Compatibility with earlier clients.** Clients that previously read a bare user or token now read it under `data`. In particular, the login token is at `data.token`, and the former user-list fields `total` and `data` are now `data.total` and `data.items`. Error handling uses the symbolic `error.code` in place of the former numeric `error_code`.
 
@@ -117,4 +125,5 @@ Use `error.code` for program decisions and `error.message` for a human-readable 
 | 404 | `NOT_FOUND` | The resource is absent. |
 | 405 / 415 | `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` | The method or request media type is unsupported. |
 | 409 | `EMAIL_ALREADY_EXISTS` | The requested email is already in use. |
+| 409 | `ACCOUNT_WRITE_CONFLICT` | A concurrent write conflicted with this update. |
 | 500 | `INTERNAL_SERVER_ERROR` | An unexpected application error occurred. |

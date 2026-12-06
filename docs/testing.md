@@ -127,7 +127,7 @@ Run the reference fixture with `./gradlew test --tests '*AuthenticationIntegrati
 
 Record the build under test, deployment settings, client entry point, user journey and expected results. Use the same public interface a client uses. This checks packaging, configuration and service communication as well as application behavior.
 
-**Log in with a newly registered account and receive a bearer token.** Start the Compose stack with a disposable database using the [setup instructions](../README.md#configuration). Wait for `/actuator/health` to return `UP`. The check below uses Bash, curl, jq and OpenSSL. Set `API_BASE_URL` if the published port differs from 8080.
+**Log in with a newly registered account and receive a bearer token.** Start the Compose stack with a disposable database using the [Docker setup instructions](../README.md#deploy-with-docker). Wait for `/actuator/health` to return `UP`. The check below uses Bash, curl, jq and OpenSSL. Set `API_BASE_URL` if the published port differs from 8080.
 
 ```bash
 (
@@ -175,4 +175,4 @@ This case creates no user data. If you enabled Swagger for the check, restore th
 
 ## Running the automated suite
 
-From the project root, run `./gradlew test` with Java 25 and Docker available. Open `build/reports/tests/test/index.html` for failures and assertion details. The Gradle task runs the Java test suite. Run the deployed system check separately against the image you intend to release.
+From the project root, run `./gradlew clean build` with Java 25 and Docker available. The build includes the ArchUnit package-boundary tests and creates the executable JAR. Open `build/reports/tests/test/index.html` for failures and assertion details. Run the deployed system check separately against the image you intend to release.
