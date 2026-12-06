@@ -1,13 +1,13 @@
 package com.gdsc.boilerplate.springboot;
 
-import tools.jackson.databind.JsonNode;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.client.RestTestClient;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import tools.jackson.databind.JsonNode;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///openapi_test",
@@ -44,6 +44,12 @@ class OpenApiIntegrationTest {
         assertThat(paths.path("/admin/users/{id}").path("put").path("responses").has("403")).isTrue();
         assertThat(paths.path("/admin/users/{id}").path("put").path("responses").has("409")).isTrue();
         assertThat(paths.path("/users").path("put").path("responses").has("409")).isTrue();
+        JsonNode profile = paths.path("/users").path("put");
+        assertThat(profile.path("operationId").asString()).isEqualTo("updateUser");
+        assertThat(profile.path("requestBody").path("content").path("application/json")
+                .path("schema").path("$ref").asString()).isEqualTo("#/components/schemas/UserUpdateInformationRequest");
+        assertThat(paths.path("/users").path("get").path("operationId").asString()).isEqualTo("filterUser");
+        assertThat(paths.path("/admin/users/{id}").path("put").path("operationId").asString()).isEqualTo("updateUser_1");
         JsonNode schemas = api.path("components").path("schemas");
         assertThat(schemas.path("ApiErrorResponse").path("properties").has("error")).isTrue();
         assertThat(schemas.path("ApiResponseLoginResponse").path("properties").has("data")).isTrue();

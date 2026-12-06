@@ -1,33 +1,35 @@
 package com.gdsc.boilerplate.springboot;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import tools.jackson.databind.JsonNode;
+import com.gdsc.boilerplate.springboot.account.contract.AccountLookup;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;
-import com.gdsc.boilerplate.springboot.security.service.UserDetailsServiceImpl;
-import static org.mockito.Mockito.doThrow;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.test.web.servlet.client.EntityExchangeResult;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.client.RestTestClient;
-
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import tools.jackson.databind.JsonNode;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///auth_test",
         "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
         "spring.datasource.username=test",
         "spring.datasource.password=test",
+        "app.pagination.max-page-size=12",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true"
@@ -42,18 +44,18 @@ class AuthenticationIntegrationTest {
     @Autowired
     private JdbcTemplate database;
 
-    @Autowired
-    private com.gdsc.boilerplate.springboot.security.jwt.JwtProperties jwtProperties;
-
     @MockitoSpyBean
-    private UserDetailsServiceImpl userDetailsService;
+    private AccountLookup accountLookup;
+
+    @Autowired
+    private com.gdsc.boilerplate.springboot.access.token.JwtProperties jwtProperties;
 
     @Test
     void databaseFailureDuringTokenAuthenticationReturnsSafe500() {
         String token = memberToken("database-failure");
         long userId = Long.parseLong(JWT.decode(token).getSubject());
         doThrow(new DataAccessResourceFailureException("sensitive database connection detail"))
-                .when(userDetailsService).loadUserByUserId(userId);
+                .when(accountLookup).findIdentityById(userId);
 
         JsonNode failure = http.put().uri("/users").headers(h -> h.setBearerAuth(token))
                 .body(Map.of("email", "db-failure-update@example.test", "full_name", "Updated Name"))
@@ -63,6 +65,18 @@ class AuthenticationIntegrationTest {
         assertThat(failure.toString()).doesNotContain("sensitive", "DataAccessResourceFailureException", "stack", "trace");
         assertThat(database.queryForObject("select count(*) from users where email = ?", Long.class,
                 "db-failure-update@example.test")).isZero();
+    }
+
+    @Test
+    void login_credentialLookupFails_returnsSafeInternalServerError() {
+        String email = "unavailable@example.test";
+        doThrow(new DataAccessResourceFailureException("sensitive database detail"))
+                .when(accountLookup).findCredentialsByEmail(email);
+
+        JsonNode failure = http.post().uri("/auth/login").body(Map.of("email", email, "password", "Example123"))
+                .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertError(failure, "INTERNAL_SERVER_ERROR");
+        assertThat(failure.toString()).doesNotContain("sensitive", "DataAccessResourceFailureException", "Example123");
     }
 
     @Test
@@ -90,6 +104,7 @@ class AuthenticationIntegrationTest {
         assertThat(login.getResponseBody().propertyNames()).containsExactly("data");
         assertThat(login.getResponseBody().get("data").propertyNames()).containsExactly("token");
         String token = login.getResponseBody().get("data").get("token").asString();
+        verify(accountLookup).findCredentialsByEmail(email);
         DecodedJWT claims = JWT.decode(token);
         assertThat(claims.getSubject()).isEqualTo(storedId.toString());
         assertThat(claims.getExpiresAt()).isAfter(claims.getIssuedAt());
@@ -106,6 +121,65 @@ class AuthenticationIntegrationTest {
         assertThat(user.get("email").asString()).isEqualTo(newEmail);
         assertThat(user.get("full_name").asString()).isEqualTo("Updated Member");
         assertThat(user.at("/role/name").asString()).isEqualTo("MEMBER");
+    }
+
+    @Test
+    void accountLookupReturnsRedactedCredentialsAndIdentityWithoutPassword() {
+        String email = "access-snapshot@example.test";
+        String password = "Example123";
+        http.post().uri("/auth/register").body(Map.of(
+                "email", email,
+                "full_name", "Snapshot Member",
+                "password", password,
+                "confirm_password", password
+            )).exchange().expectStatus().isCreated();
+        Long id = database.queryForObject("select id from users where email = ?", Long.class, email);
+
+        var credentials = accountLookup.findCredentialsByEmail(email).orElseThrow();
+        var identity = accountLookup.findIdentityById(id).orElseThrow();
+
+        assertThat(credentials.passwordHash()).isNotEqualTo(password);
+        assertThat(credentials.toString()).doesNotContain(credentials.passwordHash());
+        assertThat(identity).hasNoNullFieldsOrProperties();
+        assertThat(identity.role()).isEqualTo("MEMBER");
+        assertThat(identity.toString()).doesNotContain(credentials.passwordHash());
+    }
+
+    @Test
+    void authenticate_atBcryptUtf8Boundary_acceptsOnlyTheOriginalPassword() {
+        String email = "bcrypt-boundary@example.test";
+        String password = "A1" + "é".repeat(35);
+        String overLimit = password + "x";
+        assertThat(password.getBytes(StandardCharsets.UTF_8)).hasSize(72);
+
+        http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Boundary Member",
+                "password", password, "confirm_password", password)).exchange().expectStatus().isCreated();
+        JsonNode invalid = http.post().uri("/auth/register").body(Map.of("email", "overlong@example.test",
+                        "full_name", "Boundary Member", "password", overLimit, "confirm_password", overLimit))
+                .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertError(invalid, "VALIDATION_FAILED");
+        assertThat(invalid.at("/error/fields/0/field").asString()).isEqualTo("password");
+        assertThat(invalid.at("/error/fields/0/code").asString()).isEqualTo("INVALID_LENGTH");
+        assertThat(invalid.toString()).doesNotContain(password);
+
+        http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
+                .exchange().expectStatus().isOk();
+        JsonNode failure = http.post().uri("/auth/login").body(Map.of("email", email, "password", overLimit))
+                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertError(failure, "UNAUTHORIZED");
+        assertThat(failure.toString()).doesNotContain(password);
+    }
+
+    @Test
+    void listUsers_pageSizeExceedsConfiguredMaximum_returnsFieldError() {
+        String token = adminToken("page-limit");
+        http.get().uri("/users?page_size=12").headers(h -> h.setBearerAuth(token))
+                .exchange().expectStatus().isOk();
+        http.get().uri("/users?page_size=13").headers(h -> h.setBearerAuth(token))
+                .exchange().expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+                .jsonPath("$.error.fields[0].field").isEqualTo("page_size")
+                .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
     }
 
     @Test
@@ -166,6 +240,11 @@ class AuthenticationIntegrationTest {
         JsonNode badLogin = http.post().uri("/auth/login").body(Map.of("email", email, "password", "WrongPass123!"))
                 .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
         assertError(badLogin, "UNAUTHORIZED");
+        JsonNode unknownEmail = http.post().uri("/auth/login")
+                .body(Map.of("email", "missing-account@example.test", "password", password))
+                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertThat(unknownEmail).isEqualTo(badLogin);
+
         String missingExpiry = JWT.create().withSubject(JWT.decode(token).getSubject())
                 .sign(com.auth0.jwt.algorithms.Algorithm.HMAC256(jwtProperties.getSecretKey().getBytes()));
         JsonNode expiredShape = http.put().uri("/users").headers(h -> h.setBearerAuth(missingExpiry))

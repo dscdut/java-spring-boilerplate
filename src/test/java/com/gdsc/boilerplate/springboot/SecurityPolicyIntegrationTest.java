@@ -1,20 +1,27 @@
 package com.gdsc.boilerplate.springboot;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.gdsc.boilerplate.springboot.access.token.JwtTokenManager;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestComponent;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
-import com.gdsc.boilerplate.springboot.security.jwt.JwtTokenManager;
-
-import java.util.Date;
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///security_test",
@@ -23,16 +30,58 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "jwt.issuer=",
+        "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**",
+        "security.public-paths=/actuator/health,/v3/api-docs/**,/swagger-ui/**,/api-docs,/admin/**,/policy/read",
+        "security.cors.allowed-origins=https://client.example",
+        "security.cors.allowed-methods=GET,POST,OPTIONS",
+        "security.cors.allowed-headers=Authorization,Content-Type,X-Policy-Test",
+        "security.cors.exposed-headers=Location,X-Policy-Response",
+        "security.cors.allow-credentials=true",
+        "security.cors.max-age=37s",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true"
 })
 @AutoConfigureRestTestClient
+@Import(SecurityPolicyIntegrationTest.PublicPostEndpoint.class)
 class SecurityPolicyIntegrationTest {
     private static final String PASSWORD = "Example123";
 
     @Autowired RestTestClient http;
     @Autowired JdbcTemplate database;
     @Autowired JwtTokenManager jwtTokenManager;
+
+    @Test
+    void publicEndpoints_customRouteAndCorsSettings_applyConfiguredPolicy() {
+        http.get().uri("/policy/read").exchange().expectStatus().isOk();
+        http.post().uri("/policy/public").headers(h -> {
+                    h.setBearerAuth("not-a-jwt");
+                    h.setOrigin("https://client.example");
+                }).exchange().expectStatus().isOk()
+                .expectHeader().valueMatches(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Location, *X-Policy-Response")
+                .expectBody(String.class).isEqualTo("ok");
+
+        http.options().uri("/policy/public").headers(h -> {
+                    h.setOrigin("https://client.example");
+                    h.setAccessControlRequestMethod(HttpMethod.POST);
+                    h.setAccessControlRequestHeaders(List.of("X-Policy-Test"));
+                }).exchange().expectStatus().isOk()
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://client.example")
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true")
+                .expectHeader().valueMatches(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, "GET, *POST, *OPTIONS")
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, "X-Policy-Test")
+                .expectHeader().valueEquals(HttpHeaders.ACCESS_CONTROL_MAX_AGE, "37");
+
+        http.options().uri("/policy/public").headers(h -> {
+                    h.setOrigin("https://unlisted.example");
+                    h.setAccessControlRequestMethod(HttpMethod.POST);
+                }).exchange().expectStatus().isForbidden()
+                .expectHeader().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
+
+        http.post().uri("/auth/register").headers(h -> h.setBearerAuth("not-a-jwt"))
+                .body(Map.of("email", "stale-token-register@example.test", "full_name", "Test Member",
+                        "password", PASSWORD, "confirm_password", PASSWORD))
+                .exchange().expectStatus().isCreated();
+    }
 
     @Test
     void userListingAndAdminRoutesRequireAdmin() {
@@ -42,9 +91,26 @@ class SecurityPolicyIntegrationTest {
         database.update("update users set role_id = (select id from role where name = 'ADMIN') where email = ?", adminEmail);
         String admin = login(adminEmail);
 
+        http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth("not-a-jwt"))
+                .exchange().expectStatus().isUnauthorized();
+        http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(member))
+                .exchange().expectStatus().isForbidden();
+        http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(admin))
+                .exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("admin");
+
         http.get().uri("/users").exchange().expectStatus().isUnauthorized();
         http.get().uri("/users").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isForbidden();
         http.get().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk();
+        long adminId = database.queryForObject("select id from users where email = ?", Long.class, adminEmail);
+        http.delete().uri("/admin/users/{id}", adminId).headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isForbidden();
+        assertThat(database.queryForObject("select count(*) from users where id = ?", Long.class, adminId)).isEqualTo(1L);
+        String otherEmail = "policy-other-admin@example.test";
+        create(otherEmail);
+        database.update("update users set role_id = (select id from role where name = 'ADMIN') where email = ?", otherEmail);
+        long otherId = database.queryForObject("select id from users where email = ?", Long.class, otherEmail);
+        http.delete().uri("/admin/users/{id}", otherId).headers(h -> h.setBearerAuth(admin))
+                .exchange().expectStatus().isForbidden();
+        assertThat(database.queryForObject("select count(*) from users where id = ?", Long.class, otherId)).isOne();
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isForbidden();
         http.get().uri("/not-a-route").exchange().expectStatus().isUnauthorized();
         http.get().uri("/not-a-route").headers(h -> h.setBearerAuth(member)).exchange().expectStatus().isNotFound();
@@ -108,5 +174,24 @@ class SecurityPolicyIntegrationTest {
     private String login(String email) {
         return http.post().uri("/auth/login").body(Map.of("email", email, "password", PASSWORD)).exchange()
                 .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody().at("/data/token").asString();
+    }
+
+    @TestComponent
+    @RestController
+    static class PublicPostEndpoint {
+        @GetMapping("/policy/read")
+        String publicRead() {
+            return "ok";
+        }
+
+        @PostMapping("/policy/public")
+        String publicPost() {
+            return "ok";
+        }
+
+        @PostMapping("/admin/policy/overlap")
+        String protectedPost() {
+            return "admin";
+        }
     }
 }
