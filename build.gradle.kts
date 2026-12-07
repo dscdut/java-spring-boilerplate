@@ -88,7 +88,7 @@ dependencies {
 
 // Set the application entry point for Spring Boot.
 springBoot {
-    mainClass = "com.gdsc.boilerplate.springboot.SpringBootBoilerplateApplication"
+    mainClass = "com.gdsc.boilerplate.springboot.Application"
 }
 
 // Keep method parameter names available to Spring at runtime.
