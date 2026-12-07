@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.http.error;
+package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;

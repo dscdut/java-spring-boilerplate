@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.security;
+package com.gdsc.boilerplate.springboot.shared.security;
 
 import java.util.List;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;

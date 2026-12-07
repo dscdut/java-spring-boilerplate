@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.persistence;
+package com.gdsc.boilerplate.springboot.shared.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;

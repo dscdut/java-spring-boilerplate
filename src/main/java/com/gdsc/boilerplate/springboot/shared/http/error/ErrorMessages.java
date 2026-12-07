@@ -1,18 +1,18 @@
-package com.gdsc.boilerplate.springboot.platform.http.error;
+package com.gdsc.boilerplate.springboot.shared.http.error;
 
-import com.gdsc.boilerplate.springboot.platform.config.AppProperties;
+import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ExceptionMessageAccessor {
+public class ErrorMessages {
 
     private final MessageSource messageSource;
     private final Locale defaultLocale;
 
-    public ExceptionMessageAccessor(
+    public ErrorMessages(
         @Qualifier("exceptionMessageSource") MessageSource messageSource,
         AppProperties appProperties
     ) {

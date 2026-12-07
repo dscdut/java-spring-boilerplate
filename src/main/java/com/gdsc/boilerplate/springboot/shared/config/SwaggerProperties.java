@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.config;
+package com.gdsc.boilerplate.springboot.shared.config;
 
 import lombok.Getter;
 import lombok.Setter;

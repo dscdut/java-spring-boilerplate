@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.config;
+package com.gdsc.boilerplate.springboot.shared.config;
 
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;

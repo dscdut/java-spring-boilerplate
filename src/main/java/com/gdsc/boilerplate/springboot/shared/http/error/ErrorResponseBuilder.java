@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.http.error;
+package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class ErrorResponseBuilder {
 
-    private final ExceptionMessageAccessor messageAccessor;
+    private final ErrorMessages messageAccessor;
 
     public ErrorResponseBuilder() {
         this.messageAccessor = null;
     }
 
     @Autowired
-    public ErrorResponseBuilder(ExceptionMessageAccessor messageAccessor) {
+    public ErrorResponseBuilder(ErrorMessages messageAccessor) {
         this.messageAccessor = messageAccessor;
     }
 

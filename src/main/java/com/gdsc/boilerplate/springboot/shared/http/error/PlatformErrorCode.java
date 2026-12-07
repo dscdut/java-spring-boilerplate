@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.http.error;
+package com.gdsc.boilerplate.springboot.shared.http.error;
 
 public enum PlatformErrorCode implements ErrorDescriptor {
     INVALID_REQUEST("INVALID_REQUEST", "error.invalid_request", "Request is invalid"),

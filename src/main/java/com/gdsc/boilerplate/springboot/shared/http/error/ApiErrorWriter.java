@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.http.error;
+package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -12,11 +12,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class ApiErrorWriter {
 
     private final JsonMapper mapper;
-    private final ExceptionMessageAccessor messageAccessor;
+    private final ErrorMessages messageAccessor;
 
     public ApiErrorWriter(
         JsonMapper mapper,
-        ExceptionMessageAccessor messageAccessor
+        ErrorMessages messageAccessor
     ) {
         this.mapper = mapper;
         this.messageAccessor = messageAccessor;

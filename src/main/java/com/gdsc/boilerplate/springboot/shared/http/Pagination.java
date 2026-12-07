@@ -1,12 +1,12 @@
-package com.gdsc.boilerplate.springboot.platform.http;
+package com.gdsc.boilerplate.springboot.shared.http;
 
-import com.gdsc.boilerplate.springboot.platform.http.error.InvalidSyntaxException;
+import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
-public final class PaginationSupport {
+public final class Pagination {
 
-    private PaginationSupport() {}
+    private Pagination() {}
 
     public static Pageable toPageable(int page, int pageSize, int maxPageSize) {
         if (pageSize > maxPageSize) {

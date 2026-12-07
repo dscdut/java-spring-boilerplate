@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.http;
+package com.gdsc.boilerplate.springboot.shared.http;
 
 import java.util.List;
 

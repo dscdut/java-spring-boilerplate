@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.platform.security;
+package com.gdsc.boilerplate.springboot.shared.security;
 
 public final class PasswordPolicy {
 
