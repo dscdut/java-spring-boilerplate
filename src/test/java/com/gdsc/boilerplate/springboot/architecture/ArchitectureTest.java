@@ -1,5 +1,6 @@
 package com.gdsc.boilerplate.springboot.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -7,6 +8,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -23,14 +25,22 @@ class ArchitectureTest {
     private static final Path MAIN_CLASSES = Path.of(
         "build/classes/java/main"
     );
-    private static final ArchRule ACCESS_LOGIC_DOES_NOT_USE_WEB = noClasses()
+    private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS = noClasses()
+        .that().resideInAnyPackage(ROOT + ".*.domain..", ROOT + ".*.application..")
+        .should().dependOnClassesThat().resideInAnyPackage(
+            ROOT + ".*.infrastructure..", ROOT + ".shared.http..",
+            "org.springframework.data.jpa..", "org.springframework.web..",
+            "org.springframework.http..", "org.springframework.security.core..",
+            "org.springframework.security.authentication..", "jakarta.servlet.."
+        );
+    private static final ArchRule IAM_LOGIC_DOES_NOT_USE_WEB = noClasses()
         .that()
-        .resideInAPackage("..access..")
+        .resideInAPackage(ROOT + ".iam..")
         .and()
         .resideOutsideOfPackage("..web..")
         .should()
         .dependOnClassesThat()
-        .resideInAPackage("..access..web..");
+        .resideInAPackage(ROOT + ".iam.infrastructure.web..");
 
     @Test
     void topLevelPackagesHaveNoCycles() {
@@ -42,49 +52,37 @@ class ArchitectureTest {
     }
 
     @Test
-    void accessMayOnlyUseAccountContract() {
-        noClasses()
-            .that()
-            .resideInAPackage(ROOT + ".access..")
-            .should()
-            .dependOnClassesThat(
-                resideInAnyPackage(ROOT + ".account..").and(
-                    resideOutsideOfPackage(ROOT + ".account.contract..")
-                )
-            )
-            .check(productionClasses());
-    }
-
-    @Test
-    void webAdaptersBelongUnderTheDomainWebPackage() {
+    void webAdaptersBelongUnderContextInfrastructure() {
         classes()
             .that()
             .resideInAPackage(ROOT + "..web..")
             .or()
             .areAnnotatedWith(RestController.class)
             .should()
-            .resideInAPackage(ROOT + ".*.web..")
+            .resideInAPackage(ROOT + ".*.infrastructure.web..")
             .andShould()
             .resideOutsideOfPackage("..web..web..")
             .check(productionClasses());
     }
 
     @Test
-    void accessBearerAndLoginDoNotDependOnEachOther() {
+    void bearerAndLoginAdaptersDoNotDependOnEachOther() {
         JavaClasses classes = productionClasses();
         noClasses()
             .that()
-            .resideInAPackage("..access.bearer..")
+            .resideInAPackage("..iam.infrastructure.bearer..")
             .should()
-            .dependOnClassesThat()
-            .resideInAPackage("..access.login..")
+            .dependOnClassesThat(
+                resideInAnyPackage("..iam.infrastructure.login..")
+                    .or(equivalentTo(LoginService.class))
+            )
             .check(classes);
         noClasses()
             .that()
-            .resideInAPackage("..access.login..")
+            .resideInAPackage("..iam.infrastructure.login..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("..access.bearer..")
+            .resideInAPackage("..iam.infrastructure.bearer..")
             .check(classes);
     }
 
@@ -92,40 +90,29 @@ class ArchitectureTest {
     void tokenCodeDoesNotDependOnLoginOrBearer() {
         noClasses()
             .that()
-            .resideInAPackage("..access.token..")
+            .resideInAPackage("..iam.infrastructure.token..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("..access.login..", "..access.bearer..")
+            .resideInAnyPackage("..iam.infrastructure.login..", "..iam.infrastructure.bearer..")
             .check(productionClasses());
     }
 
     @Test
-    void accountNeverDependsOnAccess() {
+    void sharedDoesNotDependOnFeaturesOrBootstrap() {
         noClasses()
             .that()
-            .resideInAPackage("..account..")
+            .resideInAPackage("..shared..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("..access..")
+            .resideInAnyPackage("..iam..", "..bootstrap..")
             .check(productionClasses());
     }
 
     @Test
-    void platformDoesNotDependOnFeaturesOrBootstrap() {
+    void featuresAndSharedDoNotDependOnBootstrap() {
         noClasses()
             .that()
-            .resideInAPackage("..platform..")
-            .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage("..account..", "..access..", "..bootstrap..")
-            .check(productionClasses());
-    }
-
-    @Test
-    void featuresAndPlatformDoNotDependOnBootstrap() {
-        noClasses()
-            .that()
-            .resideInAnyPackage("..account..", "..access..", "..platform..")
+            .resideInAnyPackage("..iam..", "..shared..")
             .should()
             .dependOnClassesThat()
             .resideInAPackage("..bootstrap..")
@@ -138,56 +125,38 @@ class ArchitectureTest {
             .that()
             .resideInAPackage("..bootstrap..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                "..account..",
-                "..access.login..",
-                "..access.error..",
-                "..access.token..",
-                "..access.web.."
+            .dependOnClassesThat(
+                resideInAnyPackage(ROOT + ".iam..")
+                    .and(resideOutsideOfPackage(ROOT + ".iam.infrastructure.bearer.."))
             )
             .check(productionClasses());
     }
 
     @Test
-    void accountApplicationAndModelDoNotDependOnWebSecurityOrHttp() {
-        noClasses()
-            .that()
-            .resideInAnyPackage("..account.application..", "..account.model..")
-            .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                "..account..web..",
-                "..account.error..",
-                "..access..",
-                "..platform.http..",
-                "org.springframework.http..",
-                "org.springframework.web..",
-                "org.springframework.security.core..",
-                "jakarta.servlet.."
-            )
+    void featureCodeBelongsToTheThreeIamLayers() {
+        classes().that().resideInAPackage(ROOT + "..")
+            .and().resideOutsideOfPackages(ROOT, ROOT + ".bootstrap..", ROOT + ".shared..")
+            .and().doNotHaveSimpleName("package-info")
+            .should().resideInAnyPackage(
+                ROOT + ".iam.domain..", ROOT + ".iam.application..", ROOT + ".iam.infrastructure.."
+            ).check(productionClasses());
+    }
+
+    @Test
+    void domainDoesNotDependOnApplication() {
+        noClasses().that().resideInAPackage(ROOT + ".*.domain..")
+            .should().dependOnClassesThat().resideInAPackage(ROOT + ".*.application..")
             .check(productionClasses());
     }
 
     @Test
-    void modelDoesNotDependOnApplicationOrPersistence() {
-        noClasses()
-            .that()
-            .resideInAPackage("..account.model..")
-            .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                "..account.application..",
-                "..account.persistence..",
-                "..account.error..",
-                "..account.web.."
-            )
-            .check(productionClasses());
+    void innerLayersDoNotDependOnAdapters() {
+        INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(productionClasses());
     }
 
     @Test
-    void accessLogicDoesNotDependOnWeb() {
-        ACCESS_LOGIC_DOES_NOT_USE_WEB.check(productionClasses());
+    void iamLogicDoesNotDependOnWeb() {
+        IAM_LOGIC_DOES_NOT_USE_WEB.check(productionClasses());
     }
 
     @Test
@@ -202,9 +171,9 @@ class ArchitectureTest {
         Files.createDirectories(classes);
         Files.writeString(
             source,
-            "package com.gdsc.boilerplate.springboot.access.bearer;\n" +
+            "package com.gdsc.boilerplate.springboot.iam.application;\n" +
                 "public final class BoundaryProbe {\n" +
-                "  com.gdsc.boilerplate.springboot.access.web.LoginResponse response;\n" +
+                "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens tokens;\n" +
                 "}\n"
         );
         int compileResult = compiler.run(
@@ -222,11 +191,11 @@ class ArchitectureTest {
         JavaClasses forbiddenProbe = new ClassFileImporter().importPath(classes);
         AssertionError violation = org.assertj.core.api.Assertions
             .catchThrowableOfType(
-                () -> ACCESS_LOGIC_DOES_NOT_USE_WEB.check(forbiddenProbe),
+                () -> INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(forbiddenProbe),
                 AssertionError.class
             );
         assertThat(violation).isNotNull();
-        assertThat(violation.getMessage()).contains("BoundaryProbe");
+        assertThat(violation.getMessage()).contains("BoundaryProbe", "JwtTokens");
 
         Path evidence = Path.of(
             "build/reports/architecture-forbidden-probe.txt"
@@ -234,8 +203,8 @@ class ArchitectureTest {
         Files.createDirectories(evidence.getParent());
         Files.writeString(
             evidence,
-            "RED: isolated access.bearer -> access.web probe failed the rule as expected.\n" +
-                "GREEN: the same rule passes on production classes in accessLogicDoesNotDependOnWeb.\n" +
+            "RED: isolated application -> infrastructure probe failed the rule as expected.\n" +
+                "GREEN: production classes are checked by innerLayersDoNotDependOnAdapters.\n" +
                 violation.getMessage() +
                 "\n"
         );
@@ -244,7 +213,7 @@ class ArchitectureTest {
     @Test
     void importsJava25ProductionBytecode() throws Exception {
         Path applicationClass = MAIN_CLASSES.resolve(
-            "com/gdsc/boilerplate/springboot/SpringBootBoilerplateApplication.class"
+            "com/gdsc/boilerplate/springboot/Application.class"
         );
         byte[] bytes = Files.readAllBytes(applicationClass);
         int majorVersion = ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff);
