@@ -1,13 +1,12 @@
-package com.gdsc.boilerplate.springboot.access.bearer;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.bearer;
 
 import com.auth0.jwt.exceptions.JWTVerificationException;
-import com.gdsc.boilerplate.springboot.access.error.InvalidAuthenticationException;
-import com.gdsc.boilerplate.springboot.access.token.JwtProperties;
-import com.gdsc.boilerplate.springboot.access.token.JwtTokenManager;
-import com.gdsc.boilerplate.springboot.account.contract.AccountLookup;
-import com.gdsc.boilerplate.springboot.account.contract.Identity;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorWriter;
-import com.gdsc.boilerplate.springboot.platform.http.error.PlatformErrorCode;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.InvalidAuthException;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtProperties;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorWriter;
+import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,13 +30,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class JwtAuthenticationFilter extends OncePerRequestFilter {
+public class JwtAuthFilter extends OncePerRequestFilter {
 
-    private final JwtTokenManager jwtTokenManager;
+    private final JwtTokens jwtTokens;
     private final JwtProperties jwtProperties;
     private final RequestMatcher publicPostRequestMatcher;
-    private final AccountLookup accountLookup;
-    private final JwtAuthenticationEntryPoint entryPoint;
+    private final UserRepository users;
+    private final UnauthorizedHandler entryPoint;
     private final ApiErrorWriter errors;
 
     @Override
@@ -57,7 +56,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final String authToken = header.substring(tokenPrefix.length());
             final Long userId;
             try {
-                userId = jwtTokenManager.getUserIdFromToken(authToken);
+                userId = jwtTokens.getUserIdFromToken(authToken);
             } catch (JWTVerificationException | IllegalArgumentException e) {
                 SecurityContextHolder.clearContext();
                 entryPoint.commence(
@@ -71,23 +70,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext();
             if (securityContext.getAuthentication() == null) {
                 try {
-                    final Identity identity = accountLookup
-                        .findIdentityById(userId)
-                        .orElseThrow(InvalidAuthenticationException::new);
+                    final String role = users.findRoleNameByUserId(userId)
+                        .orElseThrow(InvalidAuthException::new);
                     final UsernamePasswordAuthenticationToken authentication =
                         UsernamePasswordAuthenticationToken.authenticated(
-                            identity,
+                            userId,
                             null,
-                            List.of(
-                                new SimpleGrantedAuthority(identity.role())
-                            )
+                            List.of(new SimpleGrantedAuthority(role))
                         );
                     authentication.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(req)
                     );
                     securityContext.setAuthentication(authentication);
                 } catch (
-                    InvalidAuthenticationException
+                    InvalidAuthException
                     | AuthenticationException e
                 ) {
                     SecurityContextHolder.clearContext();

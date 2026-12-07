@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.access.token;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.token;
 
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;

@@ -1,10 +1,11 @@
-package com.gdsc.boilerplate.springboot.access.token;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.token;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.gdsc.boilerplate.springboot.iam.application.port.TokenIssuer;
 import java.time.Duration;
 import java.util.Date;
 import java.util.Objects;
@@ -13,10 +14,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class JwtTokenManager {
+public class JwtTokens implements TokenIssuer {
 
     private final JwtProperties jwtProperties;
 
+    @Override
     public String generateToken(Long userId) {
         final long nowMillis = System.currentTimeMillis();
         final long expirationMillis = Duration.ofMinutes(

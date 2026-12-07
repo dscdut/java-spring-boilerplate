@@ -1,7 +1,6 @@
-package com.gdsc.boilerplate.springboot.access.login;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.login;
 
-import com.gdsc.boilerplate.springboot.account.contract.AccountLookup;
-import com.gdsc.boilerplate.springboot.account.contract.Credentials;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.User;
@@ -16,24 +15,23 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountUserDetailsService implements UserDetailsService {
 
-    private final AccountLookup accountLookup;
+    private final UserRepository users;
 
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(
-        String username
+        String email
     ) throws UsernameNotFoundException {
-        Credentials credentials = accountLookup
-            .findCredentialsByEmail(username)
+        var account = users.findByEmail(email)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         // Login uses email; the authenticated name becomes the immutable JWT subject.
-        UserDetails principal = User.withUsername(credentials.id().toString())
-            .password(credentials.passwordHash())
-            .authorities(credentials.role())
+        UserDetails principal = User.withUsername(account.getId().toString())
+            .password(account.getPassword())
+            .authorities(account.getRole().getName())
             .build();
         log.debug(
             "{} is {}",
-            credentials.email(),
+            account.getEmail(),
             principal.getAuthorities()
         );
         return principal;
