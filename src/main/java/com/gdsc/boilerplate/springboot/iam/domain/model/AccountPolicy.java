@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.account.contract;
+package com.gdsc.boilerplate.springboot.iam.domain.model;
 
 public final class AccountPolicy {
 

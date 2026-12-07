@@ -1,7 +1,7 @@
-package com.gdsc.boilerplate.springboot.account.model;
+package com.gdsc.boilerplate.springboot.iam.domain.model;
 
-import com.gdsc.boilerplate.springboot.account.contract.AccountPolicy;
-import com.gdsc.boilerplate.springboot.platform.persistence.BaseEntity;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.AdminDeletionDeniedException;
+import com.gdsc.boilerplate.springboot.shared.persistence.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -82,7 +82,7 @@ public class User extends BaseEntity {
 
     public void ensureDeletable() {
         if (AccountPolicy.ADMIN.equals(role.getName())) {
-            throw new CannotDeleteAdminAccountException();
+            throw new AdminDeletionDeniedException();
         }
     }
 }

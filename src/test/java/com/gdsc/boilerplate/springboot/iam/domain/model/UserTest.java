@@ -1,10 +1,10 @@
-package com.gdsc.boilerplate.springboot.account.model;
+package com.gdsc.boilerplate.springboot.iam.domain.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.gdsc.boilerplate.springboot.account.contract.AccountPolicy;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.AdminDeletionDeniedException;
 import org.junit.jupiter.api.Test;
 
 class UserTest {
@@ -38,6 +38,6 @@ class UserTest {
 
         assertThat(user.getRole()).isSameAs(admin);
         assertThatThrownBy(user::ensureDeletable)
-            .isInstanceOf(CannotDeleteAdminAccountException.class);
+            .isInstanceOf(AdminDeletionDeniedException.class);
     }
 }
