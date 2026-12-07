@@ -1,10 +1,10 @@
 package com.gdsc.boilerplate.springboot.bootstrap;
 
-import com.gdsc.boilerplate.springboot.access.bearer.ApiAccessDeniedHandler;
-import com.gdsc.boilerplate.springboot.access.bearer.JwtAuthenticationEntryPoint;
-import com.gdsc.boilerplate.springboot.access.bearer.JwtAuthenticationFilter;
-import com.gdsc.boilerplate.springboot.platform.config.SecurityProperties;
-import com.gdsc.boilerplate.springboot.platform.security.SecurityPolicyCustomizer;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.ForbiddenHandler;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.UnauthorizedHandler;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.JwtAuthFilter;
+import com.gdsc.boilerplate.springboot.shared.config.SecurityProperties;
+import com.gdsc.boilerplate.springboot.shared.security.SecurityPolicyCustomizer;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,11 +28,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
-public class SecurityConfiguration {
+public class SecurityConfig {
 
     private final SecurityProperties securityProperties;
-    private final JwtAuthenticationEntryPoint unauthorizedHandler;
-    private final ApiAccessDeniedHandler accessDeniedHandler;
+    private final UnauthorizedHandler unauthorizedHandler;
+    private final ForbiddenHandler accessDeniedHandler;
 
     @Bean
     public AuthenticationManager authenticationManager(
@@ -66,14 +66,14 @@ public class SecurityConfiguration {
     @Bean
     public SecurityFilterChain securityFilterChain(
         HttpSecurity http,
-        JwtAuthenticationFilter jwtAuthenticationFilter,
+        JwtAuthFilter jwtAuthFilter,
         RequestMatcher publicPostRequestMatcher,
         List<SecurityPolicyCustomizer> customizers
     ) throws Exception {
         //@formatter:off
 
         return http.cors(Customizer.withDefaults()).csrf(csrf -> csrf.disable())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(requests -> {
                     requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll();
                     customizers.forEach(customizer -> customizer.customize(requests));

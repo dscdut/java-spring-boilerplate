@@ -1,9 +1,9 @@
 package com.gdsc.boilerplate.springboot.bootstrap;
 
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ErrorResponseBuilder;
-import com.gdsc.boilerplate.springboot.platform.http.error.InvalidSyntaxException;
-import com.gdsc.boilerplate.springboot.platform.http.error.PlatformErrorCode;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
+import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
+import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
 import java.util.List;
@@ -25,18 +25,18 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
 @Slf4j
-public class GlobalControllerExceptionHandler {
+public class GlobalErrorHandler {
 
     private static final Pattern CAMEL = Pattern.compile("([a-z0-9])([A-Z])");
 
     private final ErrorResponseBuilder errors;
 
-    public GlobalControllerExceptionHandler() {
+    public GlobalErrorHandler() {
         this.errors = new ErrorResponseBuilder();
     }
 
     @Autowired
-    public GlobalControllerExceptionHandler(ErrorResponseBuilder errors) {
+    public GlobalErrorHandler(ErrorResponseBuilder errors) {
         this.errors = errors;
     }
 

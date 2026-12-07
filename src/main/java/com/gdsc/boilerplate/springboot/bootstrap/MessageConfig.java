@@ -1,6 +1,6 @@
 package com.gdsc.boilerplate.springboot.bootstrap;
 
-import com.gdsc.boilerplate.springboot.platform.config.AppProperties;
+import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -8,7 +8,7 @@ import org.springframework.context.support.ReloadableResourceBundleMessageSource
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 
 @Configuration
-public class MessageConfiguration {
+public class MessageConfig {
 
     @Bean
     MessageSource exceptionMessageSource(AppProperties appProperties) {

@@ -2,7 +2,7 @@ package com.gdsc.boilerplate.springboot.bootstrap;
 
 import static io.swagger.v3.oas.models.security.SecurityScheme.Type.HTTP;
 
-import com.gdsc.boilerplate.springboot.platform.config.SwaggerProperties;
+import com.gdsc.boilerplate.springboot.shared.config.SwaggerProperties;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @RequiredArgsConstructor
-public class SwaggerConfiguration {
+public class SwaggerConfig {
 
     private final SwaggerProperties swaggerProperties;
 
