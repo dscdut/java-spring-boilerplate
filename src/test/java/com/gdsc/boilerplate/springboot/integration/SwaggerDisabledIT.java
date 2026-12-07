@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot;
+package com.gdsc.boilerplate.springboot.integration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +16,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
         "springdoc.swagger-ui.enabled=false"
 })
 @AutoConfigureRestTestClient
-class SwaggerDisabledIntegrationTest {
+class SwaggerDisabledIT {
     @Autowired RestTestClient http;
 
     @Test

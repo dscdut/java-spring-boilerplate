@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot;
+package com.gdsc.boilerplate.springboot.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
         "springdoc.swagger-ui.enabled=true"
 })
 @AutoConfigureRestTestClient
-class OpenApiIntegrationTest {
+class OpenApiIT {
     @Autowired RestTestClient http;
 
     @Test

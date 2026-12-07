@@ -1,10 +1,10 @@
-package com.gdsc.boilerplate.springboot;
+package com.gdsc.boilerplate.springboot.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.gdsc.boilerplate.springboot.account.application.AccountAdminService;
-import com.gdsc.boilerplate.springboot.account.application.ProfileService;
+import com.gdsc.boilerplate.springboot.iam.application.service.AccountAdminService;
+import com.gdsc.boilerplate.springboot.iam.application.service.ProfileService;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.util.Map;
@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
         "jwt.secretKey=test-only-signing-key-for-integration-tests"
 })
 @AutoConfigureRestTestClient
-class ProfileConcurrencyIntegrationTest {
+class ProfileConcurrencyIT {
     @Autowired RestTestClient http;
     @Autowired JdbcTemplate database;
     @Autowired DataSource dataSource;

@@ -1,12 +1,11 @@
-package com.gdsc.boilerplate.springboot;
+package com.gdsc.boilerplate.springboot.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.gdsc.boilerplate.springboot.account.contract.AccountLookup;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        // Proxy the repository spy through its interface, not its generated Mockito class.
+        "spring.aop.proxy-target-class=false",
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///auth_test",
         "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
         "spring.datasource.username=test",
@@ -35,8 +37,8 @@ import tools.jackson.databind.JsonNode;
         "springdoc.swagger-ui.enabled=true"
 })
 @AutoConfigureRestTestClient
-@Import(AuthenticationIntegrationTest.UnexpectedFailureEndpoint.class)
-class AuthenticationIntegrationTest {
+@Import(AuthenticationIT.UnexpectedFailureEndpoint.class)
+class AuthenticationIT {
 
     @Autowired
     private RestTestClient http;
@@ -45,17 +47,20 @@ class AuthenticationIntegrationTest {
     private JdbcTemplate database;
 
     @MockitoSpyBean
-    private AccountLookup accountLookup;
+    private UserRepository users;
 
     @Autowired
-    private com.gdsc.boilerplate.springboot.access.token.JwtProperties jwtProperties;
+    private UserDetailsService userDetailsService;
+
+    @Autowired
+    private com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtProperties jwtProperties;
 
     @Test
     void databaseFailureDuringTokenAuthenticationReturnsSafe500() {
         String token = memberToken("database-failure");
         long userId = Long.parseLong(JWT.decode(token).getSubject());
         doThrow(new DataAccessResourceFailureException("sensitive database connection detail"))
-                .when(accountLookup).findIdentityById(userId);
+                .when(users).findRoleNameByUserId(userId);
 
         JsonNode failure = http.put().uri("/users").headers(h -> h.setBearerAuth(token))
                 .body(Map.of("email", "db-failure-update@example.test", "full_name", "Updated Name"))
@@ -71,7 +76,7 @@ class AuthenticationIntegrationTest {
     void login_credentialLookupFails_returnsSafeInternalServerError() {
         String email = "unavailable@example.test";
         doThrow(new DataAccessResourceFailureException("sensitive database detail"))
-                .when(accountLookup).findCredentialsByEmail(email);
+                .when(users).findByEmail(email);
 
         JsonNode failure = http.post().uri("/auth/login").body(Map.of("email", email, "password", "Example123"))
                 .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult().getResponseBody();
@@ -104,7 +109,6 @@ class AuthenticationIntegrationTest {
         assertThat(login.getResponseBody().propertyNames()).containsExactly("data");
         assertThat(login.getResponseBody().get("data").propertyNames()).containsExactly("token");
         String token = login.getResponseBody().get("data").get("token").asString();
-        verify(accountLookup).findCredentialsByEmail(email);
         DecodedJWT claims = JWT.decode(token);
         assertThat(claims.getSubject()).isEqualTo(storedId.toString());
         assertThat(claims.getExpiresAt()).isAfter(claims.getIssuedAt());
@@ -124,7 +128,7 @@ class AuthenticationIntegrationTest {
     }
 
     @Test
-    void accountLookupReturnsRedactedCredentialsAndIdentityWithoutPassword() {
+    void loginDetailsUseTheAccountIdAndDoNotExposeThePasswordHashInLogs() {
         String email = "access-snapshot@example.test";
         String password = "Example123";
         http.post().uri("/auth/register").body(Map.of(
@@ -135,14 +139,11 @@ class AuthenticationIntegrationTest {
             )).exchange().expectStatus().isCreated();
         Long id = database.queryForObject("select id from users where email = ?", Long.class, email);
 
-        var credentials = accountLookup.findCredentialsByEmail(email).orElseThrow();
-        var identity = accountLookup.findIdentityById(id).orElseThrow();
-
-        assertThat(credentials.passwordHash()).isNotEqualTo(password);
-        assertThat(credentials.toString()).doesNotContain(credentials.passwordHash());
-        assertThat(identity).hasNoNullFieldsOrProperties();
-        assertThat(identity.role()).isEqualTo("MEMBER");
-        assertThat(identity.toString()).doesNotContain(credentials.passwordHash());
+        var details = userDetailsService.loadUserByUsername(email);
+        assertThat(details.getUsername()).isEqualTo(id.toString());
+        assertThat(details.getPassword()).isNotBlank().isNotEqualTo(password);
+        assertThat(details.toString()).doesNotContain(details.getPassword());
+        assertThat(details.getAuthorities()).extracting("authority").containsExactly("MEMBER");
     }
 
     @Test

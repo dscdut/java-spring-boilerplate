@@ -1,10 +1,10 @@
-package com.gdsc.boilerplate.springboot;
+package com.gdsc.boilerplate.springboot.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
-import com.gdsc.boilerplate.springboot.access.token.JwtTokenManager;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -42,13 +42,13 @@ import tools.jackson.databind.JsonNode;
         "springdoc.swagger-ui.enabled=true"
 })
 @AutoConfigureRestTestClient
-@Import(SecurityPolicyIntegrationTest.PublicPostEndpoint.class)
-class SecurityPolicyIntegrationTest {
+@Import(SecurityPolicyIT.PublicPostEndpoint.class)
+class SecurityPolicyIT {
     private static final String PASSWORD = "Example123";
 
     @Autowired RestTestClient http;
     @Autowired JdbcTemplate database;
-    @Autowired JwtTokenManager jwtTokenManager;
+    @Autowired JwtTokens jwtTokens;
 
     @Test
     void publicEndpoints_customRouteAndCorsSettings_applyConfiguredPolicy() {
@@ -132,7 +132,7 @@ class SecurityPolicyIntegrationTest {
         String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(new Date())
                 .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
                 .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
-        assertThat(jwtTokenManager.getUserIdFromToken(legacy)).isEqualTo(id);
+        assertThat(jwtTokens.getUserIdFromToken(legacy)).isEqualTo(id);
         http.get().uri("/users").headers(h -> h.setBearerAuth(legacy)).exchange().expectStatus().isForbidden();
 
         String absentSubject = JWT.create().withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
