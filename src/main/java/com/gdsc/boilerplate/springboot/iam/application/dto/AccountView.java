@@ -1,6 +1,6 @@
-package com.gdsc.boilerplate.springboot.account.application;
+package com.gdsc.boilerplate.springboot.iam.application.dto;
 
-import com.gdsc.boilerplate.springboot.account.model.User;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 
 public record AccountView(Long id, String fullName, String email, Long roleId, String roleName) {
 

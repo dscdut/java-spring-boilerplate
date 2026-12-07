@@ -1,9 +1,10 @@
-package com.gdsc.boilerplate.springboot.account.application;
+package com.gdsc.boilerplate.springboot.iam.application.service;
 
-import com.gdsc.boilerplate.springboot.account.contract.AccountPolicy;
-import com.gdsc.boilerplate.springboot.account.model.User;
-import com.gdsc.boilerplate.springboot.account.persistence.AccountWriter;
-import com.gdsc.boilerplate.springboot.account.persistence.RoleRepository;
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
+import com.gdsc.boilerplate.springboot.iam.application.port.RoleLookup;
+import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RegistrationService {
 
-    private final AccountWriter accountWriter;
-    private final RoleRepository roleRepository;
+    private final AccountWrites accountWriter;
+    private final RoleLookup roleRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional

@@ -1,9 +1,10 @@
-package com.gdsc.boilerplate.springboot.account.application;
+package com.gdsc.boilerplate.springboot.iam.application.service;
 
-import com.gdsc.boilerplate.springboot.account.model.User;
-import com.gdsc.boilerplate.springboot.account.model.UserIdNotExistsException;
-import com.gdsc.boilerplate.springboot.account.persistence.AccountWriter;
-import com.gdsc.boilerplate.springboot.account.persistence.UserRepository;
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.port.AccountStore;
+import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ProfileService {
 
-    private final UserRepository userRepository;
-    private final AccountWriter accountWriter;
+    private final AccountStore userRepository;
+    private final AccountWrites accountWriter;
 
     @Transactional
     public AccountView updateProfile(
@@ -23,7 +24,7 @@ public class ProfileService {
     ) {
         User user = userRepository
             .findById(authenticatedUserId)
-            .orElseThrow(UserIdNotExistsException::new);
+            .orElseThrow(UserNotFoundException::new);
         accountWriter.checkEmail(email, user.getId());
         user.updateProfile(fullName, email);
 
