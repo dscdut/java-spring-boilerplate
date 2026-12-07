@@ -98,7 +98,7 @@ void validate_shortPassword_reportsViolation() {
 
 ## Integration test template
 
-Choose a real boundary that could break, such as a database constraint, HTTP serialization or the security filter chain. For the registration example, use the fixture in `AuthenticationIntegrationTest`: it starts Spring Boot on a random port, exposes a `RestTestClient` named `http`, and provisions PostgreSQL through Testcontainers. Docker must be running. The fixture supplies its own database and signing key.
+Choose a real boundary that could break, such as a database constraint, HTTP serialization or the security filter chain. For the registration example, use the fixture in `AuthenticationIT`: it starts Spring Boot on a random port, exposes a `RestTestClient` named `http`, and provisions PostgreSQL through Testcontainers. Docker must be running. The fixture supplies its own database and signing key.
 
 The first request establishes the precondition. The second must receive the conflict documented for that same email.
 
@@ -121,7 +121,7 @@ void register_existingEmail_returnsConflict() {
 }
 ```
 
-Run the reference fixture with `./gradlew test --tests '*AuthenticationIntegrationTest'`. [AuthenticationIntegrationTest](../src/test/java/com/gdsc/boilerplate/springboot/AuthenticationIntegrationTest.java)
+Run the reference fixture with `./gradlew test --tests '*AuthenticationIT'`. [AuthenticationIT](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java)
 
 ## System test template
 

@@ -86,7 +86,7 @@ If the first request succeeded but its response was lost, sending the same regis
 {"error":{"code":"VALIDATION_FAILED","message":"Request validation failed","fields":[{"field":"confirm_password","code":"MISMATCH"}]}}
 ```
 
-Verify by registering a fresh email, checking the 201 response and submitting the same request again to check the 409 and its error code. [Authentication integration tests](../src/test/java/com/gdsc/boilerplate/springboot/AuthenticationIntegrationTest.java)
+Verify by registering a fresh email, checking the 201 response and submitting the same request again to check the 409 and its error code. [Authentication integration tests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java)
 
 ## Current route reference
 

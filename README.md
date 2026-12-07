@@ -29,73 +29,47 @@ See [Project Structure](#project-structure) for a domain template and a worked a
 Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 
 ```text
-├── account/
-│   ├── application/      Use cases, transaction boundaries, AccountView
-│   ├── contract/         Public API exposed to other domains
-│   ├── error/            Domain error codes & exception handler
-│   ├── model/            Entities, business rules & domain exceptions
-│   ├── persistence/      Repositories, write handling & lookup adapters
-│   └── web/              Controllers, DTOs, mappers & route security policy
-│       ├── admin/
-│       ├── profile/
-│       └── registration/
-├── access/
-│   ├── bearer/           JWT request filter & 401/403 handlers
-│   ├── error/            Auth exceptions & exception handler
-│   ├── login/            Login use case & UserDetails lookup
-│   ├── token/            JWT signing, verification & properties
-│   └── web/              Login endpoint & DTOs
-├── bootstrap/            Spring wiring & global fallback error handler
-├── platform/
-│   ├── config/           Typed configuration properties
-│   ├── http/             ApiResponse, PageDto, pagination & error contracts
-│   ├── persistence/      Shared JPA audit base entity
-│   └── security/         Password policy & security customizer interface
-└── SpringBootBoilerplateApplication.java
+├── iam/                  Identity and access management
+│   ├── application/
+│   │   ├── dto/          AccountView
+│   │   ├── port/         Account persistence, authentication and token issuance
+│   │   └── service/      Registration, profiles, administration and login
+│   ├── domain/           Users, roles, account rules and domain exceptions
+│   └── infrastructure/
+│       ├── bearer/       Incoming JWT filter and 401/403 handlers
+│       ├── login/        Spring Security credential authentication
+│       ├── persistence/  Spring Data queries, locking and write adapters
+│       ├── token/        JWT signing, verification and configuration
+│       └── web/          Controllers, DTOs, HTTP error mapping and route policy
+├── bootstrap/            Application-wide Spring wiring and fallback error handler
+├── shared/               Common config, HTTP types, JPA audit fields and security helpers
+└── Application.java
 ```
 
-### How the pieces fit together
+### Dependency boundaries
 
-**Top-level modules**
+IAM owns both account lifecycle and authentication. At login, the adapter loads
+the user and role by email and builds Spring Security `UserDetails` with the
+account ID as the username. For bearer requests, the filter uses the verified
+user ID as its principal and reads only the current role name from `UserRepository`.
 
-| Module | Role | Allowed dependencies |
-| --- | --- | --- |
-| `account/` | User lifecycle, profiles, roles & admin actions | `platform` |
-| `access/` | Login, JWT tokens & bearer authentication | `account.contract`, `platform` |
-| `platform/` | Shared technical primitives (zero business logic) | Frameworks only |
-| `bootstrap/` | App wiring, `SecurityFilterChain` & fallback error handler | All modules (wiring only) |
+`SecurityConfig` stays in `bootstrap`, where it wires the bearer filter
+into Spring Security. IAM does not depend on `bootstrap`; `shared` depends on neither.
 
-**Inside each domain**
+Within a context, the application defines what it needs from an adapter.
+For example, [`ProfileService`](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/ProfileService.java)
+loads a user through a port, calls the rule on
+[`User`](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java),
+and saves through a port in the same transaction. The implementation lives in
+`infrastructure.persistence`. Domain objects can retain their JPA mapping;
+neither domain objects nor use cases import infrastructure classes.
 
-- **`model/`** — Aggregates, business rules (`User.register`, `User.ensureDeletable`), and domain exceptions.
-- **`application/`** — Use cases (`*Service`) and `@Transactional` boundaries; returns `AccountView` without touching HTTP or SecurityContext.
-- **`persistence/`** — Spring Data repositories, DB conflict handling (`AccountWriter`), and `contract/` adapters.
-- **`error/`** — Domain `ErrorDescriptor` enum and `@RestControllerAdvice` mapping exceptions to HTTP responses.
-- **`web/`** — REST controllers, request/response DTOs, validation, mappers, and route rules (`SecurityPolicyCustomizer`).
-- **`contract/`** — Minimal public interfaces and projections shared across domains (`AccountLookup`, `AccountPolicy`).
+### Adding a bounded context
 
-In `access/`, `token/` is pure JWT logic, while `login/` and `bearer/` stay independent of each other. All boundaries are enforced by [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java).
-
-For example, `PUT /users` flows through `account/web/profile/ProfileController` → `account/application/ProfileService` → `account/model/User`.
-
-### Adding a domain
-
-Add a new business capability under `com.gdsc.boilerplate.springboot.<domain>` (e.g. `catalog`). If a feature modifies an existing aggregate, keep it inside the owning domain.
-
-```text
-src/main/java/com/gdsc/boilerplate/springboot/<domain>/
-├── model/          Aggregate, rules & domain exceptions
-├── application/    Use cases & transaction boundaries
-├── error/          ErrorDescriptor enum & @RestControllerAdvice
-├── web/            Controllers, DTOs & SecurityPolicyCustomizer
-├── persistence/    Repositories & database adapters
-└── contract/       Optional public API for other domains
-```
-
-1. Put business rules on the aggregate in `model/` ([User](src/main/java/com/gdsc/boilerplate/springboot/account/model/User.java)).
-2. Orchestrate load → rule → save in `application/` ([ProfileService](src/main/java/com/gdsc/boilerplate/springboot/account/application/ProfileService.java)).
-3. Expose HTTP endpoints, validation, and route permissions in `web/` ([ProfileController](src/main/java/com/gdsc/boilerplate/springboot/account/web/profile/ProfileController.java)), and domain error mapping in `error/`.
-4. Test rules in `<domain>/model/`, test HTTP/PostgreSQL behavior end-to-end, document the contract ([API contract](docs/api-contract.md)), and add boundary checks in [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java).
+1. Put a distinct business capability alongside `iam`. Keep changes to an existing aggregate in its owning context.
+2. Put rules in `domain`, use cases and their outbound interfaces in `application`, and adapters in `infrastructure` (for example, `web` or `persistence`). Create packages only when they have an implementation.
+3. Put interfaces and projections used by other contexts in `application.api`. Keep controllers, database repositories and Spring Security principals out of that API.
+4. Add the context to [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java), then run `./gradlew test --tests '*ArchitectureTest'`. Cover the use case and its HTTP contract separately; see [testing](docs/testing.md) and [API contracts](docs/api-contract.md).
 
 ## Customization
 
