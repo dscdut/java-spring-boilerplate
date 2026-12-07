@@ -1,8 +1,8 @@
-package com.gdsc.boilerplate.springboot.access.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.login;
 
-import com.gdsc.boilerplate.springboot.access.login.LoginService;
-import com.gdsc.boilerplate.springboot.platform.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
+import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;

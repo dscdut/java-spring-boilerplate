@@ -1,9 +1,9 @@
-package com.gdsc.boilerplate.springboot.account.web.registration;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
-import com.gdsc.boilerplate.springboot.account.application.RegistrationService;
-import com.gdsc.boilerplate.springboot.platform.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.InvalidSyntaxException;
+import com.gdsc.boilerplate.springboot.iam.application.service.RegistrationService;
+import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

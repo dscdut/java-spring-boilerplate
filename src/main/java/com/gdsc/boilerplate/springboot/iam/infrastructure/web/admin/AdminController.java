@@ -1,10 +1,10 @@
-package com.gdsc.boilerplate.springboot.account.web.admin;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.admin;
 
-import com.gdsc.boilerplate.springboot.account.application.AccountAdminService;
-import com.gdsc.boilerplate.springboot.account.web.UpdateUserResponse;
-import com.gdsc.boilerplate.springboot.account.web.UserMapper;
-import com.gdsc.boilerplate.springboot.platform.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.iam.application.service.AccountAdminService;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UpdateUserResponse;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
+import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;

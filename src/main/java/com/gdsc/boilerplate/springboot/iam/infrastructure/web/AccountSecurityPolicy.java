@@ -1,7 +1,7 @@
-package com.gdsc.boilerplate.springboot.account.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web;
 
-import com.gdsc.boilerplate.springboot.account.contract.AccountPolicy;
-import com.gdsc.boilerplate.springboot.platform.security.SecurityPolicyCustomizer;
+import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
+import com.gdsc.boilerplate.springboot.shared.security.SecurityPolicyCustomizer;
 import java.util.List;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;

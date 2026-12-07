@@ -1,8 +1,9 @@
-package com.gdsc.boilerplate.springboot.access.error;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ErrorResponseBuilder;
-import com.gdsc.boilerplate.springboot.platform.http.error.PlatformErrorCode;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.InvalidAuthException;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
+import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 @Slf4j
-public class AccessExceptionHandler {
+public class AccessErrorHandler {
 
     private final ErrorResponseBuilder errors;
 
@@ -35,7 +36,7 @@ public class AccessExceptionHandler {
     }
 
     @ExceptionHandler({
-        InvalidAuthenticationException.class,
+        InvalidAuthException.class,
         AuthenticationException.class,
     })
     ResponseEntity<ApiErrorResponse> unauthorized() {

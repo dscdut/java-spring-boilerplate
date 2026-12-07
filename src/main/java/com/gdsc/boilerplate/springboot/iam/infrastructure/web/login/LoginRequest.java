@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.access.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.login;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;

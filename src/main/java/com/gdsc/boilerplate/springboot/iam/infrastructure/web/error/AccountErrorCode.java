@@ -1,6 +1,6 @@
-package com.gdsc.boilerplate.springboot.account.error;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 
-import com.gdsc.boilerplate.springboot.platform.http.error.ErrorDescriptor;
+import com.gdsc.boilerplate.springboot.shared.http.error.ErrorDescriptor;
 
 public enum AccountErrorCode implements ErrorDescriptor {
     ACCOUNT_WRITE_CONFLICT(

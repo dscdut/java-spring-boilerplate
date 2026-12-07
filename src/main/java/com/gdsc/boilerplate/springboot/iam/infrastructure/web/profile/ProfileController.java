@@ -1,11 +1,11 @@
-package com.gdsc.boilerplate.springboot.account.web.profile;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.profile;
 
-import com.gdsc.boilerplate.springboot.account.application.AccountView;
-import com.gdsc.boilerplate.springboot.account.application.ProfileService;
-import com.gdsc.boilerplate.springboot.account.web.UpdateUserResponse;
-import com.gdsc.boilerplate.springboot.account.web.UserMapper;
-import com.gdsc.boilerplate.springboot.platform.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.service.ProfileService;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UpdateUserResponse;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
+import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -43,7 +43,7 @@ public class ProfileController {
     })
     public ResponseEntity<ApiResponse<UpdateUserResponse>> updateProfile(
         @Valid @RequestBody UpdateProfileRequest request,
-        @AuthenticationPrincipal(expression = "id") Long authenticatedUserId
+        @AuthenticationPrincipal Long authenticatedUserId
     ) {
         AccountView updated = profileService.updateProfile(
             authenticatedUserId,

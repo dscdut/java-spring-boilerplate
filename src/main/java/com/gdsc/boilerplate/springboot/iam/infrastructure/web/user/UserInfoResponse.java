@@ -1,12 +1,13 @@
-package com.gdsc.boilerplate.springboot.account.web.registration;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.user;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
 
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-public record RegistrationResponse(
+public record UserInfoResponse(
     Long id,
+    @JsonProperty("full_name") String fullName,
     String email,
-    @JsonProperty("full_name") String fullName
+    RoleDto role
 ) {}

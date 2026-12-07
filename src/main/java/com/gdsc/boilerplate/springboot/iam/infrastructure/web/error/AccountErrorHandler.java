@@ -1,13 +1,13 @@
-package com.gdsc.boilerplate.springboot.account.error;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 
-import com.gdsc.boilerplate.springboot.account.model.AccountWriteConflictException;
-import com.gdsc.boilerplate.springboot.account.model.CannotDeleteAdminAccountException;
-import com.gdsc.boilerplate.springboot.account.model.EmailAlreadyExistsException;
-import com.gdsc.boilerplate.springboot.account.model.RoleIdNotExistsException;
-import com.gdsc.boilerplate.springboot.account.model.UserIdNotExistsException;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
-import com.gdsc.boilerplate.springboot.platform.http.error.ErrorResponseBuilder;
-import com.gdsc.boilerplate.springboot.platform.http.error.PlatformErrorCode;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.AdminDeletionDeniedException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
+import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -19,19 +19,19 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
-public class AccountExceptionHandler {
+public class AccountErrorHandler {
 
     private final ErrorResponseBuilder errors;
 
     @ExceptionHandler({
-        UserIdNotExistsException.class,
-        RoleIdNotExistsException.class,
+        UserNotFoundException.class,
+        RoleNotFoundException.class,
     })
     ResponseEntity<ApiErrorResponse> notFound() {
         return errors.error(HttpStatus.NOT_FOUND, PlatformErrorCode.NOT_FOUND);
     }
 
-    @ExceptionHandler(AccountWriteConflictException.class)
+    @ExceptionHandler(WriteConflictException.class)
     ResponseEntity<ApiErrorResponse> concurrentWrite() {
         return errors.error(
             HttpStatus.CONFLICT,
@@ -39,7 +39,7 @@ public class AccountExceptionHandler {
         );
     }
 
-    @ExceptionHandler(EmailAlreadyExistsException.class)
+    @ExceptionHandler(DuplicateEmailException.class)
     ResponseEntity<ApiErrorResponse> emailConflict() {
         return errors.error(
             HttpStatus.CONFLICT,
@@ -47,7 +47,7 @@ public class AccountExceptionHandler {
         );
     }
 
-    @ExceptionHandler(CannotDeleteAdminAccountException.class)
+    @ExceptionHandler(AdminDeletionDeniedException.class)
     ResponseEntity<ApiErrorResponse> forbidden() {
         return errors.error(HttpStatus.FORBIDDEN, PlatformErrorCode.FORBIDDEN);
     }

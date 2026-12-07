@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.access.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.login;
 
 public record LoginResponse(String token) {
     @Override

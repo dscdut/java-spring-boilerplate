@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.account.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web;
 
 public final class ValidationPatterns {
 

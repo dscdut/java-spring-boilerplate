@@ -1,13 +1,13 @@
-package com.gdsc.boilerplate.springboot.account.web.admin;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.admin;
 
-import com.gdsc.boilerplate.springboot.account.application.AccountListService;
-import com.gdsc.boilerplate.springboot.account.web.UserInfoResponse;
-import com.gdsc.boilerplate.springboot.account.web.UserMapper;
-import com.gdsc.boilerplate.springboot.platform.config.AppProperties;
-import com.gdsc.boilerplate.springboot.platform.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.platform.http.PageDto;
-import com.gdsc.boilerplate.springboot.platform.http.PaginationSupport;
-import com.gdsc.boilerplate.springboot.platform.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.iam.application.service.AccountListService;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserInfoResponse;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
+import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
+import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
+import com.gdsc.boilerplate.springboot.shared.http.PageDto;
+import com.gdsc.boilerplate.springboot.shared.http.Pagination;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -46,7 +46,7 @@ public class UserController {
         @Positive(message = "{greater_zero}")
         @RequestParam(name = "page", defaultValue = "${app.pagination.default-page}") int page
     ) {
-        var pageable = PaginationSupport.toPageable(
+        var pageable = Pagination.toPageable(
             page,
             pageSize,
             appProperties.getPagination().getMaxPageSize()

@@ -1,6 +1,6 @@
-package com.gdsc.boilerplate.springboot.account.web;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.user;
 
-import com.gdsc.boilerplate.springboot.account.application.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;

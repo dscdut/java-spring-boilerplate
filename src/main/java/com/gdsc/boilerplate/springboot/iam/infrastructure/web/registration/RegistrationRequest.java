@@ -1,8 +1,8 @@
-package com.gdsc.boilerplate.springboot.account.web.registration;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.gdsc.boilerplate.springboot.account.web.ValidationPatterns;
-import com.gdsc.boilerplate.springboot.platform.security.PasswordPolicy;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.ValidationPatterns;
+import com.gdsc.boilerplate.springboot.shared.security.PasswordPolicy;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Pattern;

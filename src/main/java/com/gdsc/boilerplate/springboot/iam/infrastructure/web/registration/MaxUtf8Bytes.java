@@ -1,4 +1,4 @@
-package com.gdsc.boilerplate.springboot.account.web.registration;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
