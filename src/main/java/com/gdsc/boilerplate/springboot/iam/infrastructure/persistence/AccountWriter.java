@@ -1,8 +1,9 @@
-package com.gdsc.boilerplate.springboot.account.persistence;
+package com.gdsc.boilerplate.springboot.iam.infrastructure.persistence;
 
-import com.gdsc.boilerplate.springboot.account.model.AccountWriteConflictException;
-import com.gdsc.boilerplate.springboot.account.model.EmailAlreadyExistsException;
-import com.gdsc.boilerplate.springboot.account.model.User;
+import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -15,15 +16,17 @@ import org.springframework.stereotype.Repository;
 @Slf4j
 @Repository
 @RequiredArgsConstructor
-public class AccountWriter {
+public class AccountWriter implements AccountWrites {
 
     private final EntityManager entityManager;
     private final UserRepository userRepository;
 
+    @Override
     public void checkEmail(String email) {
         checkEmail(email, null);
     }
 
+    @Override
     public void checkEmail(String email, Long userId) {
         final boolean existsByEmail =
             userId == null
@@ -32,27 +35,29 @@ public class AccountWriter {
 
         if (existsByEmail) {
             log.warn("{} is already being used!", email);
-            throw new EmailAlreadyExistsException();
+            throw new DuplicateEmailException();
         }
     }
 
+    @Override
     public User save(User user) {
         try {
             return userRepository.saveAndFlush(user);
         } catch (OptimisticLockingFailureException error) {
-            throw new AccountWriteConflictException(error);
+            throw new WriteConflictException(error);
         } catch (DataIntegrityViolationException error) {
             throw translateDataIntegrityViolation(error);
         }
     }
 
+    @Override
     public User saveAndRefresh(User user) {
         User saved = save(user);
         // An overlapping write may have committed a change to a different field.
         try {
             entityManager.refresh(saved);
         } catch (EntityNotFoundException error) {
-            throw new AccountWriteConflictException(error);
+            throw new WriteConflictException(error);
         }
         return saved;
     }
@@ -67,7 +72,7 @@ public class AccountWriter {
                     violation.getConstraintName()
                 )
             ) {
-                return new EmailAlreadyExistsException();
+                return new DuplicateEmailException();
             }
         }
         log.error("Database constraint violation", error);
