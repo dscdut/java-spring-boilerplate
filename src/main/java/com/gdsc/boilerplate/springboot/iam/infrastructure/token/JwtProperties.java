@@ -34,15 +34,13 @@ public class JwtProperties {
         }
         if (secretKey.getBytes(StandardCharsets.UTF_8).length < minSecretBytes) {
             throw new IllegalStateException(
-                "JWT_SECRET must be at least " +
-                minSecretBytes +
-                " bytes for HMAC-SHA256 signing"
+                "JWT_SECRET must be at least "
+                    + minSecretBytes
+                    + " bytes for HMAC-SHA256 signing"
             );
         }
         if (expirationMinute <= 0) {
-            throw new IllegalStateException(
-                "jwt.expirationMinute must be greater than 0"
-            );
+            throw new IllegalStateException("jwt.expirationMinute must be greater than 0");
         }
     }
 }

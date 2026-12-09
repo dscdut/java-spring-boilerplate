@@ -55,7 +55,9 @@ public class LoginController {
         )
     })
     public ResponseEntity<ApiResponse<LoginResponse>> loginRequest(
-        @Valid @RequestBody LoginRequest loginRequest
+        @Valid
+        @RequestBody
+        LoginRequest loginRequest
     ) {
         final String token = loginService.login(
             loginRequest.email(),

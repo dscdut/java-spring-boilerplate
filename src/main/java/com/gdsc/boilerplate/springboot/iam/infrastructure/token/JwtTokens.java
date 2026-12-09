@@ -26,10 +26,8 @@ public class JwtTokens implements TokenIssuer {
         ).toMillis();
 
         var token = JWT.create().withSubject(Long.toString(userId));
-        if (
-            jwtProperties.getIssuer() != null &&
-            !jwtProperties.getIssuer().isBlank()
-        ) {
+        if (jwtProperties.getIssuer() != null &&
+            !jwtProperties.getIssuer().isBlank()) {
             token.withIssuer(jwtProperties.getIssuer());
         }
         return token
@@ -40,11 +38,9 @@ public class JwtTokens implements TokenIssuer {
 
     public Long getUserIdFromToken(String token) {
         DecodedJWT jwt = getDecodedJWT(token);
-        if (
-            jwt.getExpiresAt() == null ||
+        if (jwt.getExpiresAt() == null ||
             jwt.getSubject() == null ||
-            jwt.getSubject().isBlank()
-        ) {
+            jwt.getSubject().isBlank()) {
             throw new JWTVerificationException(
                 "Token is missing required claims"
             );

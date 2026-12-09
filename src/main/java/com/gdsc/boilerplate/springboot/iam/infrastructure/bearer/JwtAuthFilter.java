@@ -2,9 +2,9 @@ package com.gdsc.boilerplate.springboot.iam.infrastructure.bearer;
 
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.InvalidAuthException;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtProperties;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
-import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorWriter;
 import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import jakarta.servlet.FilterChain;

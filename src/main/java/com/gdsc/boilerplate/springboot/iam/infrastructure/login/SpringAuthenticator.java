@@ -18,10 +18,7 @@ public class SpringAuthenticator implements Authenticator {
 
     @Override
     public Long authenticate(String email, String password) {
-        if (
-            password.getBytes(StandardCharsets.UTF_8).length >
-            PasswordPolicy.BCRYPT_MAX_BYTES
-        ) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > PasswordPolicy.BCRYPT_MAX_BYTES) {
             throw new InvalidAuthException();
         }
         Authentication authentication = authenticationManager.authenticate(
