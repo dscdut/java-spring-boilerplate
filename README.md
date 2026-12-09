@@ -13,6 +13,7 @@ See [Project Structure](#project-structure) for a domain template and a worked a
 ## Technologies Used
 
 - **Java (v25) & Gradle (v9.9.2)**: Modern runtime and build toolchain (`io.spring.dependency-management` v1.1.7).
+- **Spotless (v8.12.0) & Eclipse JDT (4.42)** format and check Java sources. [Java formatting](#java-formatting)
 - **Spring Boot (v4.2.0)**: Simplifies the development of Spring applications (`spring-boot-starter-webmvc`, `spring-boot-starter-test`, `spring-boot-starter-webmvc-test`).
 - **Spring Boot Actuator (v4.2.0)**: Exposes application health and monitoring endpoints.
 - **Spring Data JPA (v4.2.0 / Hibernate v7.4.15.Final)**: Provides easy integration with relational databases using Jakarta Persistence (JPA).
@@ -182,9 +183,32 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+## Java formatting
+
+Java sources use four-space indentation and a 100-character limit. Package and
+import declarations stay on one line and may exceed the limit. Short calls can
+stay on one line. For a multiline method declaration or call, put each parameter
+or argument on its own line. Align the closing parenthesis with the start of the
+statement and keep a short `throws` clause on that line. In a multiline
+`catch`, align each `|` with the first exception type. Use a blank line between
+logical steps, as before the final `chain.doFilter` call in
+[JwtAuthFilter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/bearer/JwtAuthFilter.java).
+
+Gradle applies the same rules to production and test sources. You can also import
+the [formatter profile](gradle/eclipse-formatter.xml) into Eclipse.
+
+| From the project root | When to use it |
+| --- | --- |
+| `./gradlew spotlessApply` | Format Java files after editing. Review the diff before committing. |
+| `./gradlew spotlessCheck` | Check formatting without editing files. |
+
+If Spotless reports `line-length` after formatting, wrap the reported line manually
+and rerun `./gradlew spotlessCheck`.
+
 ## Build the Project
 
-Navigate to the root of the project and run the following command to build and verify the project:
+Run the full build from the project root. The `check` task runs Spotless and the tests,
+and `bootJar` creates the executable JAR.
 
 ```sh
 ./gradlew clean check bootJar

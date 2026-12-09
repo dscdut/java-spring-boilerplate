@@ -7,6 +7,8 @@ plugins {
 
     // Use the dependency versions managed by Spring Boot.
     id("io.spring.dependency-management") version "1.1.7"
+
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 // Set the project group ID.
@@ -19,6 +21,18 @@ version = "1.0.0"
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+spotless {
+    java {
+        eclipse("4.42").configFile("gradle/eclipse-formatter.xml")
+
+        forbidRegex(
+            "line-length",
+            """(?m)^(?!(?:package|import) ).{101,}$""",
+            "Wrap Java lines at 100 characters.",
+        )
     }
 }
 
