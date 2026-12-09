@@ -7,7 +7,8 @@ import org.springframework.security.config.annotation.web.configurers.AuthorizeH
 public interface SecurityPolicyCustomizer {
 
     void customize(
-        AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests
+        AuthorizeHttpRequestsConfigurer<
+            HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests
     );
 
     default List<String> protectedRoutePatterns() {

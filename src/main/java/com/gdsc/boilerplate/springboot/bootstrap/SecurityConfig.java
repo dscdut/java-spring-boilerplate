@@ -1,8 +1,8 @@
 package com.gdsc.boilerplate.springboot.bootstrap;
 
 import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.ForbiddenHandler;
-import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.UnauthorizedHandler;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.JwtAuthFilter;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.bearer.UnauthorizedHandler;
 import com.gdsc.boilerplate.springboot.shared.config.SecurityProperties;
 import com.gdsc.boilerplate.springboot.shared.security.SecurityPolicyCustomizer;
 import jakarta.servlet.DispatcherType;
@@ -42,25 +42,19 @@ public class SecurityConfig {
     }
 
     @Bean
-    public RequestMatcher publicPostRequestMatcher(
-        List<SecurityPolicyCustomizer> customizers
-    ) {
+    public RequestMatcher publicPostRequestMatcher(List<SecurityPolicyCustomizer> customizers) {
         var paths = PathPatternRequestMatcher.withDefaults();
-        var protectedRoutes = customizers
-            .stream()
-            .flatMap(customizer -> customizer.protectedRoutePatterns().stream())
-            .map(paths::matcher)
-            .toList();
-        var publicPosts = securityProperties
-            .getPublicPostPaths()
-            .stream()
-            .map(path -> paths.matcher(HttpMethod.POST, path))
-            .toList();
-        return request ->
-            protectedRoutes
-                .stream()
-                .noneMatch(matcher -> matcher.matches(request)) &&
-            publicPosts.stream().anyMatch(matcher -> matcher.matches(request));
+        var protectedRoutes =
+            customizers.stream()
+                .flatMap(customizer -> customizer.protectedRoutePatterns().stream())
+                .map(paths::matcher)
+                .toList();
+        var publicPosts =
+            securityProperties.getPublicPostPaths().stream()
+                .map(path -> paths.matcher(HttpMethod.POST, path))
+                .toList();
+        return request -> protectedRoutes.stream().noneMatch(matcher -> matcher.matches(request))
+            && publicPosts.stream().anyMatch(matcher -> matcher.matches(request));
     }
 
     @Bean
@@ -70,22 +64,31 @@ public class SecurityConfig {
         RequestMatcher publicPostRequestMatcher,
         List<SecurityPolicyCustomizer> customizers
     ) throws Exception {
-        //@formatter:off
+        return http.cors(Customizer.withDefaults())
+            .csrf(csrf -> csrf.disable())
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            .authorizeHttpRequests(requests -> {
+                requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
+                    .permitAll();
+                customizers.forEach(customizer -> customizer.customize(requests));
 
-        return http.cors(Customizer.withDefaults()).csrf(csrf -> csrf.disable())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .authorizeHttpRequests(requests -> {
-                    requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll();
-                    customizers.forEach(customizer -> customizer.customize(requests));
-                    requests
-                        .requestMatchers(publicPostRequestMatcher).permitAll()
-                        .requestMatchers(securityProperties.getPublicPaths().toArray(String[]::new)).permitAll()
-                        .anyRequest().authenticated();
-                })
-                .exceptionHandling(handling -> handling.authenticationEntryPoint(unauthorizedHandler).accessDeniedHandler(accessDeniedHandler))
-                .sessionManagement(management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS)).build();
-
-        //@formatter:on
+                requests.requestMatchers(publicPostRequestMatcher)
+                    .permitAll()
+                    .requestMatchers(
+                        securityProperties.getPublicPaths().toArray(String[]::new)
+                    )
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated();
+            })
+            .exceptionHandling(
+                handling -> handling.authenticationEntryPoint(unauthorizedHandler)
+                    .accessDeniedHandler(accessDeniedHandler)
+            )
+            .sessionManagement(
+                management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+            )
+            .build();
     }
 
     @Bean
@@ -102,8 +105,7 @@ public class SecurityConfig {
 
         configuration.validateAllowCredentials();
 
-        UrlBasedCorsConfigurationSource source =
-            new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }

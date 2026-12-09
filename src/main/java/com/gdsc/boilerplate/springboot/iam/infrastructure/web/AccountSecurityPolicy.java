@@ -15,7 +15,8 @@ public class AccountSecurityPolicy implements SecurityPolicyCustomizer {
 
     @Override
     public void customize(
-        AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests
+        AuthorizeHttpRequestsConfigurer<
+            HttpSecurity>.AuthorizationManagerRequestMatcherRegistry requests
     ) {
         requests
             .requestMatchers(HttpMethod.GET, "/users")
