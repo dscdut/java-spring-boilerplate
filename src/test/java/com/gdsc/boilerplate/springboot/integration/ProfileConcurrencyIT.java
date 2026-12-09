@@ -22,80 +22,206 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///profiles_test",
         "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-        "spring.datasource.username=test", "spring.datasource.password=test",
+        "spring.datasource.username=test",
+        "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests"
-})
+    })
 @AutoConfigureRestTestClient
 class ProfileConcurrencyIT {
-    @Autowired RestTestClient http;
-    @Autowired JdbcTemplate database;
-    @Autowired DataSource dataSource;
-    @Autowired AccountAdminService adminAccounts;
-    @Autowired ProfileService profiles;
-    @Autowired TransactionTemplate transactions;
-    @Autowired EntityManager entityManager;
+
+    @Autowired
+    RestTestClient http;
+
+    @Autowired
+    JdbcTemplate database;
+
+    @Autowired
+    DataSource dataSource;
+
+    @Autowired
+    AccountAdminService adminAccounts;
+
+    @Autowired
+    ProfileService profiles;
+
+    @Autowired
+    TransactionTemplate transactions;
+
+    @Autowired
+    EntityManager entityManager;
 
     @Test
-    void membersAndAdminsCanKeepTheirEmailAndConcurrentProfileUpdatesHaveOneOwner() throws Exception {
+    void membersAndAdminsCanKeepTheirEmailAndConcurrentProfileUpdatesHaveOneOwner()
+        throws Exception {
         String password = "Example123";
         long memberId = register("profile-member@example.test", password);
         String memberToken = login("profile-member@example.test", password);
-        String originalHash = database.queryForObject("select password from users where id = ?", String.class, memberId);
-        JsonNode profileResponse = http.put().uri("/users").headers(h -> h.setBearerAuth(memberToken))
-                .body(Map.of("email", "profile-member@example.test", "full_name", "Member Updated",
-                        "id", memberId + 100, "role_id", database.queryForObject("select id from role where name = 'ADMIN'", Long.class),
-                        "password", "attacker-controlled-password"))
-                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        String originalHash =
+            database.queryForObject(
+                "select password from users where id = ?",
+                String.class,
+                memberId
+            );
+        JsonNode profileResponse =
+            http.put()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(memberToken))
+                .body(
+                    Map.of(
+                        "email",
+                        "profile-member@example.test",
+                        "full_name",
+                        "Member Updated",
+                        "id",
+                        memberId + 100,
+                        "role_id",
+                        database.queryForObject(
+                            "select id from role where name = 'ADMIN'",
+                            Long.class
+                        ),
+                        "password",
+                        "attacker-controlled-password"
+                    )
+                )
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+
         assertThat(profileResponse.at("/data/id").longValue()).isEqualTo(memberId);
         assertThat(profileResponse.at("/data/full_name").asString()).isEqualTo("Member Updated");
-        assertThat(profileResponse.at("/data/email").asString()).isEqualTo("profile-member@example.test");
+        assertThat(profileResponse.at("/data/email").asString())
+            .isEqualTo("profile-member@example.test");
         assertThat(profileResponse.at("/data/role/name").asString()).isEqualTo("MEMBER");
-        assertThat(database.queryForObject("select password from users where id = ?", String.class, memberId)).isEqualTo(originalHash);
-        assertThat(database.queryForObject("select name from role r join users u on u.role_id = r.id where u.id = ?", String.class, memberId)).isEqualTo("MEMBER");
+        assertThat(
+            database.queryForObject(
+                "select password from users where id = ?",
+                String.class,
+                memberId
+            )
+        )
+            .isEqualTo(originalHash);
+        assertThat(
+            database.queryForObject(
+                "select name from role r join users u on u.role_id = r.id where"
+                    + " u.id = ?",
+                String.class,
+                memberId
+            )
+        )
+            .isEqualTo("MEMBER");
 
-        http.put().uri("/users").headers(h -> h.setBearerAuth(memberToken))
-                .body(Map.of("email", "member-new@example.test", "full_name", "Member Updated"))
-                .exchange().expectStatus().isOk();
+        http.put()
+            .uri("/users")
+            .headers(h -> h.setBearerAuth(memberToken))
+            .body(Map.of("email", "member-new@example.test", "full_name", "Member Updated"))
+            .exchange()
+            .expectStatus()
+            .isOk();
         long replacementId = register("profile-member@example.test", password);
-        http.put().uri("/users").headers(h -> h.setBearerAuth(memberToken))
-                .body(Map.of("email", "member-new@example.test", "full_name", "Member Updated Again"))
-                .exchange().expectStatus().isOk();
-        assertThat(database.queryForObject("select id from users where email = ?", Long.class, "member-new@example.test")).isEqualTo(memberId);
+        http.put()
+            .uri("/users")
+            .headers(h -> h.setBearerAuth(memberToken))
+            .body(
+                Map.of(
+                    "email",
+                    "member-new@example.test",
+                    "full_name",
+                    "Member Updated Again"
+                )
+            )
+            .exchange()
+            .expectStatus()
+            .isOk();
+        assertThat(
+            database.queryForObject(
+                "select id from users where email = ?",
+                Long.class,
+                "member-new@example.test"
+            )
+        )
+            .isEqualTo(memberId);
         assertThat(replacementId).isNotEqualTo(memberId);
-        assertThat(database.queryForObject("select password from users where id = ?", String.class, memberId)).isEqualTo(originalHash);
+        assertThat(
+            database.queryForObject(
+                "select password from users where id = ?",
+                String.class,
+                memberId
+            )
+        )
+            .isEqualTo(originalHash);
 
         long adminId = register("profile-admin@example.test", password);
-        database.update("update users set role_id = (select id from role where name = 'ADMIN') where id = ?", adminId);
+        database.update(
+            """
+                update users set role_id = (select id from role where name = 'ADMIN')
+                where id = ?
+                """,
+            adminId
+        );
         String adminToken = login("profile-admin@example.test", password);
-        http.put().uri("/admin/users/{id}", adminId).headers(h -> h.setBearerAuth(adminToken))
-                .body(Map.of("email", "profile-admin@example.test", "full_name", "Admin Updated", "role_id", database.queryForObject("select id from role where name = 'ADMIN'", Long.class)))
-                .exchange().expectStatus().isOk();
-        assertThat(database.queryForObject("select name from role r join users u on u.role_id = r.id where u.id = ?", String.class, adminId)).isEqualTo("ADMIN");
+        http.put()
+            .uri("/admin/users/{id}", adminId)
+            .headers(h -> h.setBearerAuth(adminToken))
+            .body(
+                Map.of(
+                    "email",
+                    "profile-admin@example.test",
+                    "full_name",
+                    "Admin Updated",
+                    "role_id",
+                    database.queryForObject(
+                        "select id from role where name = 'ADMIN'",
+                        Long.class
+                    )
+                )
+            )
+            .exchange()
+            .expectStatus()
+            .isOk();
+        assertThat(
+            database.queryForObject(
+                "select name from role r join users u on u.role_id = r.id where"
+                    + " u.id = ?",
+                String.class,
+                adminId
+            )
+        )
+            .isEqualTo("ADMIN");
 
         register("race-one@example.test", password);
         register("race-two@example.test", password);
         String tokenOne = login("race-one@example.test", password);
         String tokenTwo = login("race-two@example.test", password);
-        try (var pool = Executors.newFixedThreadPool(2); Connection lock = dataSource.getConnection()) {
+        try (var pool = Executors.newFixedThreadPool(2);
+            Connection lock = dataSource.getConnection()) {
             lock.setAutoCommit(false);
             try (var statement = lock.createStatement()) {
                 statement.execute("lock table users in share mode");
             }
             var first = pool.submit(() -> updateProfile(tokenOne));
             var second = pool.submit(() -> updateProfile(tokenTwo));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (database.queryForObject("select count(*) from pg_locks where relation = 'users'::regclass and mode = 'RowExclusiveLock' and not granted", Long.class) < 2
-                    && System.nanoTime() < deadline) Thread.sleep(20);
-            assertThat(database.queryForObject("select count(*) from pg_locks where relation = 'users'::regclass and mode = 'RowExclusiveLock' and not granted", Long.class)).isEqualTo(2);
+            awaitBlockedWriters(2);
             lock.commit();
             int a = first.get();
             int b = second.get();
             assertThat(java.util.List.of(a, b)).containsExactlyInAnyOrder(200, 409);
         }
-        assertThat(database.queryForObject("select count(*) from users where email = ?", Long.class, "shared-profile@example.test")).isEqualTo(1);
+        assertThat(
+            database.queryForObject(
+                "select count(*) from users where email = ?",
+                Long.class,
+                "shared-profile@example.test"
+            )
+        )
+            .isEqualTo(1);
     }
 
     @Test
@@ -106,19 +232,37 @@ class ProfileConcurrencyIT {
 
         long roleId = adminRoleId();
         runOverlapping(
-                () -> adminAccounts.update(id, "Profile User", email, roleId),
-                () -> http.put().uri("/users").headers(h -> h.setBearerAuth(token))
-                        .body(Map.of("full_name", "Edited Member", "email", email))
-                        .exchange().expectStatus().isOk().expectBody()
-                        .jsonPath("$.data.role.name").isEqualTo("ADMIN"));
-        assertThat(database.queryForMap("""
-                select u.fullname, r.name as role from users u join role r on u.role_id = r.id where u.id = ?
-                """, id)).containsEntry("fullname", "Edited Member").containsEntry("role", "ADMIN");
+            () -> adminAccounts.update(id, "Profile User", email, roleId),
+            () -> http.put()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(token))
+                .body(Map.of("full_name", "Edited Member", "email", email))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.data.role.name")
+                .isEqualTo("ADMIN")
+        );
+        assertThat(
+            database.queryForMap(
+                """
+                    select u.fullname, r.name as role
+                    from users u join role r on u.role_id = r.id
+                    where u.id = ?
+                    """,
+                id
+            )
+        )
+            .containsEntry("fullname", "Edited Member")
+            .containsEntry("role", "ADMIN");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"full_name", "email"})
-    void updateProfile_sameFieldChangedConcurrently_returnsConflictAndRollsBack(String field) throws Exception {
+    void updateProfile_sameFieldChangedConcurrently_returnsConflictAndRollsBack(
+        String field
+    ) throws Exception {
         String email = "overlap-" + field + "@example.test";
         long id = register(email, "Example123");
         String token = login(email, "Example123");
@@ -126,14 +270,29 @@ class ProfileConcurrencyIT {
         String savedEmail = field.equals("email") ? "first-edit@example.test" : email;
 
         runOverlapping(
-                () -> profiles.updateProfile(id, savedName, savedEmail),
-                () -> http.put().uri("/users").headers(h -> h.setBearerAuth(token))
-                        .body(Map.of("full_name", "Second Edit", "email", "second-" + email))
-                        .exchange().expectStatus().isEqualTo(409).expectBody()
-                        .jsonPath("$.error.code").isEqualTo("ACCOUNT_WRITE_CONFLICT"));
+            () -> profiles.updateProfile(id, savedName, savedEmail),
+            () -> http.put()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(token))
+                .body(
+                    Map.of(
+                        "full_name",
+                        "Second Edit",
+                        "email",
+                        "second-" + email
+                    )
+                )
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.error.code")
+                .isEqualTo("ACCOUNT_WRITE_CONFLICT")
+        );
 
         assertThat(database.queryForMap("select fullname, email from users where id = ?", id))
-                .containsEntry("fullname", savedName).containsEntry("email", savedEmail);
+            .containsEntry("fullname", savedName)
+            .containsEntry("email", savedEmail);
     }
 
     @Test
@@ -144,15 +303,24 @@ class ProfileConcurrencyIT {
         String token = login(email, "Example123");
 
         runOverlapping(
-                () -> profiles.updateProfile(id, "New Name", email),
-                () -> http.put().uri("/users").headers(h -> h.setBearerAuth(token))
-                        .body(Map.of("full_name", "Profile User", "email", newEmail))
-                        .exchange().expectStatus().isOk().expectBody()
-                        .jsonPath("$.data.full_name").isEqualTo("New Name")
-                        .jsonPath("$.data.email").isEqualTo(newEmail));
+            () -> profiles.updateProfile(id, "New Name", email),
+            () -> http.put()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(token))
+                .body(Map.of("full_name", "Profile User", "email", newEmail))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.data.full_name")
+                .isEqualTo("New Name")
+                .jsonPath("$.data.email")
+                .isEqualTo(newEmail)
+        );
 
         assertThat(database.queryForMap("select fullname, email from users where id = ?", id))
-                .containsEntry("fullname", "New Name").containsEntry("email", newEmail);
+            .containsEntry("fullname", "New Name")
+            .containsEntry("email", newEmail);
     }
 
     @Test
@@ -163,12 +331,26 @@ class ProfileConcurrencyIT {
         long roleId = adminRoleId();
 
         runOverlapping(
-                () -> adminAccounts.update(id, "Promoted Member", email, roleId),
-                () -> http.delete().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(actor))
-                        .exchange().expectStatus().isForbidden().expectBody()
-                        .jsonPath("$.error.code").isEqualTo("FORBIDDEN"));
+            () -> adminAccounts.update(id, "Promoted Member", email, roleId),
+            () -> http.delete()
+                .uri("/admin/users/{id}", id)
+                .headers(h -> h.setBearerAuth(actor))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.error.code")
+                .isEqualTo("FORBIDDEN")
+        );
 
-        assertThat(database.queryForObject("select role_id from users where id = ?", Long.class, id)).isEqualTo(roleId);
+        assertThat(
+            database.queryForObject(
+                "select role_id from users where id = ?",
+                Long.class,
+                id
+            )
+        )
+            .isEqualTo(roleId);
     }
 
     @Test
@@ -179,31 +361,84 @@ class ProfileConcurrencyIT {
         long roleId = adminRoleId();
 
         runOverlapping(
-                () -> adminAccounts.delete(id),
-                () -> http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(actor))
-                        .body(Map.of("full_name", "Promoted Member", "email", email, "role_id", roleId))
-                        .exchange().expectStatus().isEqualTo(409).expectBody()
-                        .jsonPath("$.error.code").isEqualTo("ACCOUNT_WRITE_CONFLICT"));
+            () -> adminAccounts.delete(id),
+            () -> http.put()
+                .uri("/admin/users/{id}", id)
+                .headers(h -> h.setBearerAuth(actor))
+                .body(
+                    Map.of(
+                        "full_name",
+                        "Promoted Member",
+                        "email",
+                        email,
+                        "role_id",
+                        roleId
+                    )
+                )
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.error.code")
+                .isEqualTo("ACCOUNT_WRITE_CONFLICT")
+        );
 
-        assertThat(database.queryForObject("select count(*) from users where id = ?", Long.class, id)).isZero();
-        http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(actor))
-                .body(Map.of("full_name", "Promoted Member", "email", email, "role_id", roleId))
-                .exchange().expectStatus().isNotFound();
+        assertThat(
+            database.queryForObject(
+                "select count(*) from users where id = ?",
+                Long.class,
+                id
+            )
+        )
+            .isZero();
+        http.put()
+            .uri("/admin/users/{id}", id)
+            .headers(h -> h.setBearerAuth(actor))
+            .body(Map.of("full_name", "Promoted Member", "email", email, "role_id", roleId))
+            .exchange()
+            .expectStatus()
+            .isNotFound();
+    }
+
+    private void awaitBlockedWriters(long count) {
+        String sql =
+            """
+                select count(*) from pg_locks
+                where relation = 'users'::regclass
+                  and mode = 'RowExclusiveLock' and not granted
+                """;
+
+        await().atMost(10, TimeUnit.SECONDS)
+            .untilAsserted(
+                () -> assertThat(database.queryForObject(sql, Long.class)).isEqualTo(count)
+            );
     }
 
     private void runOverlapping(Runnable firstWrite, Runnable concurrentRequest) throws Exception {
         try (var pool = Executors.newSingleThreadExecutor()) {
-            var response = transactions.execute(status -> {
-                int writerPid = database.queryForObject("select pg_backend_pid()", Integer.class);
-                firstWrite.run();
-                entityManager.flush();
-                var pending = pool.submit(concurrentRequest);
-                // Commit only after PostgreSQL confirms that the HTTP request is waiting on this transaction.
-                await().atMost(10, TimeUnit.SECONDS).until(() -> database.queryForObject(
-                        "select exists(select 1 from pg_locks where not granted and ? = any(pg_blocking_pids(pid)))",
-                        Boolean.class, writerPid));
-                return pending;
-            });
+            var response =
+                transactions.execute(status -> {
+                    int writerPid =
+                        database.queryForObject("select pg_backend_pid()", Integer.class);
+                    firstWrite.run();
+                    entityManager.flush();
+                    var pending = pool.submit(concurrentRequest);
+                    // Wait until the HTTP request is blocked on this transaction before
+                    // committing.
+                    await().atMost(10, TimeUnit.SECONDS)
+                        .until(
+                            () -> database.queryForObject(
+                                """
+                                    select exists(select 1 from pg_locks
+                                        where not granted
+                                          and ? = any(pg_blocking_pids(pid)))
+                                    """,
+                                Boolean.class,
+                                writerPid
+                            )
+                        );
+                    return pending;
+                });
             response.get(10, TimeUnit.SECONDS);
         }
     }
@@ -224,36 +459,62 @@ class ProfileConcurrencyIT {
         long memberId = register("cross-path-member@example.test", password);
         String memberToken = login("cross-path-member@example.test", password);
         long adminId = register("cross-path-admin@example.test", password);
-        database.update("update users set role_id = (select id from role where name = 'ADMIN') where id = ?", adminId);
+        database.update(
+            """
+                update users set role_id = (select id from role where name = 'ADMIN')
+                where id = ?
+                """,
+            adminId
+        );
         String adminToken = login("cross-path-admin@example.test", password);
-        long adminRoleId = database.queryForObject("select id from role where name = 'ADMIN'", Long.class);
+        long adminRoleId =
+            database.queryForObject("select id from role where name = 'ADMIN'", Long.class);
         String contestedEmail = "cross-path-shared@example.test";
 
-        try (var pool = Executors.newFixedThreadPool(3); Connection lock = dataSource.getConnection()) {
+        try (var pool = Executors.newFixedThreadPool(3);
+            Connection lock = dataSource.getConnection()) {
             lock.setAutoCommit(false);
             try (var statement = lock.createStatement()) {
                 statement.execute("lock table users in share mode");
             }
             var profile = pool.submit(() -> updateProfile(memberToken, contestedEmail));
-            var admin = pool.submit(() -> updateAdmin(adminToken, adminId, contestedEmail, adminRoleId));
+            var admin =
+                pool.submit(
+                    () -> updateAdmin(adminToken, adminId, contestedEmail, adminRoleId)
+                );
             var registration = pool.submit(() -> registerStatus(contestedEmail, password));
 
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (database.queryForObject("select count(*) from pg_locks where relation = 'users'::regclass and mode = 'RowExclusiveLock' and not granted", Long.class) < 3
-                    && System.nanoTime() < deadline) Thread.sleep(20);
-            assertThat(database.queryForObject("select count(*) from pg_locks where relation = 'users'::regclass and mode = 'RowExclusiveLock' and not granted", Long.class)).isEqualTo(3);
+            awaitBlockedWriters(3);
             lock.commit();
 
-            var statuses = java.util.List.of(
+            var statuses =
+                java.util.List.of(
                     profile.get(10, TimeUnit.SECONDS),
                     admin.get(10, TimeUnit.SECONDS),
-                    registration.get(10, TimeUnit.SECONDS));
-            assertThat(statuses.stream().filter(status -> status == 200 || status == 201).count()).isOne();
+                    registration.get(10, TimeUnit.SECONDS)
+                );
+            assertThat(statuses.stream().filter(status -> status == 200 || status == 201).count())
+                .isOne();
             assertThat(statuses.stream().filter(status -> status == 409).count()).isEqualTo(2);
         }
 
-        assertThat(database.queryForObject("select count(*) from users where email = ?", Long.class, contestedEmail)).isOne();
-        assertThat(database.queryForObject("select count(*) from users where id in (?, ?)", Long.class, memberId, adminId)).isEqualTo(2);
+        assertThat(
+            database.queryForObject(
+                "select count(*) from users where email = ?",
+                Long.class,
+                contestedEmail
+            )
+        )
+            .isOne();
+        assertThat(
+            database.queryForObject(
+                "select count(*) from users where id in (?, ?)",
+                Long.class,
+                memberId,
+                adminId
+            )
+        )
+            .isEqualTo(2);
     }
 
     private int updateProfile(String token) {
@@ -261,32 +522,87 @@ class ProfileConcurrencyIT {
     }
 
     private int updateProfile(String token, String email) {
-        return http.put().uri("/users").headers(h -> h.setBearerAuth(token))
-                .body(Map.of("email", email, "full_name", "Race Winner"))
-                .exchange().expectBody(JsonNode.class).returnResult().getStatus().value();
+        return http.put()
+            .uri("/users")
+            .headers(h -> h.setBearerAuth(token))
+            .body(Map.of("email", email, "full_name", "Race Winner"))
+            .exchange()
+            .expectBody(JsonNode.class)
+            .returnResult()
+            .getStatus()
+            .value();
     }
 
     private int updateAdmin(String token, long id, String email, long roleId) {
-        return http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(token))
-                .body(Map.of("email", email, "full_name", "Admin Race Winner", "role_id", roleId))
-                .exchange().expectBody(JsonNode.class).returnResult().getStatus().value();
+        return http.put()
+            .uri("/admin/users/{id}", id)
+            .headers(h -> h.setBearerAuth(token))
+            .body(Map.of("email", email, "full_name", "Admin Race Winner", "role_id", roleId))
+            .exchange()
+            .expectBody(JsonNode.class)
+            .returnResult()
+            .getStatus()
+            .value();
     }
 
     private int registerStatus(String email, String password) {
-        return http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Profile User",
-                "password", password, "confirm_password", password))
-                .exchange().expectBody(JsonNode.class).returnResult().getStatus().value();
+        return http.post()
+            .uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    email,
+                    "full_name",
+                    "Profile User",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange()
+            .expectBody(JsonNode.class)
+            .returnResult()
+            .getStatus()
+            .value();
     }
 
     private long register(String email, String password) {
-        JsonNode response = http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Profile User",
-                "password", password, "confirm_password", password)).exchange().expectStatus().isCreated()
-                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode response =
+            http.post()
+                .uri("/auth/register")
+                .body(
+                    Map.of(
+                        "email",
+                        email,
+                        "full_name",
+                        "Profile User",
+                        "password",
+                        password,
+                        "confirm_password",
+                        password
+                    )
+                )
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
         return response.at("/data/id").longValue();
     }
 
     private String login(String email, String password) {
-        return http.post().uri("/auth/login").body(Map.of("email", email, "password", password)).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody().at("/data/token").asString();
+        return http.post()
+            .uri("/auth/login")
+            .body(Map.of("email", email, "password", password))
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody(JsonNode.class)
+            .returnResult()
+            .getResponseBody()
+            .at("/data/token")
+            .asString();
     }
 }
