@@ -51,8 +51,8 @@ public class GlobalErrorHandler {
                 .getBindingResult()
                 .getFieldErrors()
                 .stream()
-                .map(error ->
-                    new ApiErrorResponse.Field(
+                .map(
+                    error -> new ApiErrorResponse.Field(
                         wireName(error.getField()),
                         fieldCode(error.getCode())
                     )
@@ -68,8 +68,8 @@ public class GlobalErrorHandler {
             fields = ((ConstraintViolationException) exception)
                 .getConstraintViolations()
                 .stream()
-                .map(error ->
-                    new ApiErrorResponse.Field(
+                .map(
+                    error -> new ApiErrorResponse.Field(
                         wireName(
                             error
                                 .getPropertyPath()
@@ -103,10 +103,8 @@ public class GlobalErrorHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<?> other(Exception ex) {
-        if (
-            ex instanceof HttpMessageNotReadableException ||
-            ex instanceof MethodArgumentTypeMismatchException
-        ) {
+        if (ex instanceof HttpMessageNotReadableException ||
+            ex instanceof MethodArgumentTypeMismatchException) {
             return errors.error(
                 HttpStatus.BAD_REQUEST,
                 PlatformErrorCode.INVALID_REQUEST
@@ -143,7 +141,8 @@ public class GlobalErrorHandler {
     }
 
     private static String fieldCode(String constraint) {
-        if (constraint == null) return "INVALID";
+        if (constraint == null)
+            return "INVALID";
         return switch (constraint) {
             case "NotBlank", "NotEmpty", "NotNull" -> "REQUIRED";
             case "Email", "Pattern" -> "INVALID_FORMAT";

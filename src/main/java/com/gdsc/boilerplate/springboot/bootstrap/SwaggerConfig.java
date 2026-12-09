@@ -49,9 +49,7 @@ public class SwaggerConfig {
                 .getSchemas()
                 .values()
                 .forEach(schema -> {
-                    if (
-                        schema instanceof io.swagger.v3.oas.models.media.Schema
-                    ) {
+                    if (schema instanceof io.swagger.v3.oas.models.media.Schema) {
                         io.swagger.v3.oas.models.media.Schema<?> s =
                             (io.swagger.v3.oas.models.media.Schema<?>) schema;
                         if (s.getPattern() != null) {
