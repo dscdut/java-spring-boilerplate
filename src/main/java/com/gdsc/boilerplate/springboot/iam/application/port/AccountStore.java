@@ -12,5 +12,5 @@ public interface AccountStore {
 
     void delete(User user);
 
-    Page<User> findAll(Pageable pageable);
+    Page<User> findAllByOrderByIdAsc(Pageable pageable);
 }

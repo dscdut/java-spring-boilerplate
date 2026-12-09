@@ -172,6 +172,46 @@ class AuthenticationIT {
     }
 
     @Test
+    void accountWrites_accept255CharactersAndRejectLongerFields() {
+        String fullName = "A".repeat(255);
+        String email = "a".repeat(242) + "@example.test";
+        String password = "Example123";
+        Map<String, String> registration = Map.of("email", email, "full_name", fullName,
+                "password", password, "confirm_password", password);
+        JsonNode account = http.post().uri("/auth/register").body(registration)
+                .exchange().expectStatus().isCreated().expectBody(JsonNode.class).returnResult().getResponseBody();
+        long id = account.at("/data/id").longValue();
+        String member = http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
+                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
+                .at("/data/token").asString();
+        String admin = adminToken("field-length");
+        long roleId = database.queryForObject("select role_id from users where id = ?", Long.class, id);
+
+        http.put().uri("/users").headers(h -> h.setBearerAuth(member))
+                .body(Map.of("full_name", fullName, "email", email)).exchange().expectStatus().isOk();
+        http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
+                .body(Map.of("full_name", fullName, "email", email, "role_id", roleId)).exchange().expectStatus().isOk();
+
+        String longName = fullName + "A";
+        String longEmail = "a" + email;
+        assertAccountFieldLengthsRejected(http.post().uri("/auth/register").body(Map.of(
+                "full_name", longName, "email", longEmail, "password", password, "confirm_password", password)).exchange());
+        assertAccountFieldLengthsRejected(http.put().uri("/users").headers(h -> h.setBearerAuth(member))
+                .body(Map.of("full_name", longName, "email", longEmail)).exchange());
+        assertAccountFieldLengthsRejected(http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
+                .body(Map.of("full_name", longName, "email", longEmail, "role_id", roleId)).exchange());
+    }
+
+    private void assertAccountFieldLengthsRejected(RestTestClient.ResponseSpec response) {
+        response.expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+                .jsonPath("$.error.fields[0].field").isEqualTo("email")
+                .jsonPath("$.error.fields[0].code").isEqualTo("INVALID_LENGTH")
+                .jsonPath("$.error.fields[1].field").isEqualTo("full_name")
+                .jsonPath("$.error.fields[1].code").isEqualTo("INVALID_LENGTH");
+    }
+
+    @Test
     void listUsers_pageSizeExceedsConfiguredMaximum_returnsFieldError() {
         String token = adminToken("page-limit");
         http.get().uri("/users?page_size=12").headers(h -> h.setBearerAuth(token))
@@ -181,6 +221,19 @@ class AuthenticationIT {
                 .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
                 .jsonPath("$.error.fields[0].field").isEqualTo("page_size")
                 .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void listUsers_consecutivePages_returnAccountsInAscendingIdOrder() {
+        String token = adminToken("page-order");
+        memberToken("page-order-member");
+        var ids = database.queryForList("select id from users order by id limit 2", Long.class);
+        for (int page = 1; page <= 2; page++) {
+            JsonNode body = http.get().uri("/users?page_size=1&page={page}", page).headers(h -> h.setBearerAuth(token))
+                    .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+            assertThat(body.at("/data/items").size()).isOne();
+            assertThat(body.at("/data/items/0/id").longValue()).isEqualTo(ids.get(page - 1));
+        }
     }
 
     @Test

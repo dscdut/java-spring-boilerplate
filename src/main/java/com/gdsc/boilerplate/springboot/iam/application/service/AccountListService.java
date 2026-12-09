@@ -16,6 +16,6 @@ public class AccountListService {
 
     @Transactional(readOnly = true)
     public Page<AccountView> getPage(Pageable pageable) {
-        return userRepository.findAll(pageable).map(AccountView::from);
+        return userRepository.findAllByOrderByIdAsc(pageable).map(AccountView::from);
     }
 }

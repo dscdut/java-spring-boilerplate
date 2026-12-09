@@ -54,8 +54,8 @@ Creates a member account. The route is public. Send `Content-Type: application/j
 
 | JSON field | Rule |
 | --- | --- |
-| `full_name` | ASCII letters, optionally separated by individual spaces, apostrophes or hyphens. |
-| `email` | A valid email in the accepted format. Each account has a unique email. |
+| `full_name` | Up to 255 characters. ASCII letters, optionally separated by individual spaces, apostrophes or hyphens. |
+| `email` | A valid email in the accepted format, up to 255 characters. Each account has a unique email. |
 | `password` | 7–50 characters, including an uppercase ASCII letter and a digit. The UTF-8 encoding must fit in 72 bytes. A longer encoding produces the field error `password / INVALID_LENGTH`. |
 | `confirm_password` | Must match `password`. |
 
@@ -102,6 +102,10 @@ Application endpoints return JSON under `data`, except for the empty 204 respons
 | `DELETE /admin/users/{id}` | ADMIN | 204 | Empty body |
 
 A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). The maximum page size defaults to 100 and can be set with `APP_PAGINATION_MAX_PAGE_SIZE`. A larger request returns HTTP 400 with the field error `page_size / OUT_OF_RANGE`. An empty collection returns `{"data":{"total":0,"items":[]}}`.
+
+`GET /users` returns accounts in ascending `id` order. Inserts and deletions between requests can change which accounts fall on a page.
+
+Registration and both update endpoints accept up to 255 characters in `full_name` and `email`. A longer value returns HTTP 400 with `VALIDATION_FAILED` and the field code `INVALID_LENGTH`.
 
 `PUT /users` updates the authenticated member's `full_name` and `email`. The bearer token identifies the account by its ID, including after an email change. A successful update returns the current profile under `data`. An email owned by another account returns HTTP 409 with `EMAIL_ALREADY_EXISTS`.
 
