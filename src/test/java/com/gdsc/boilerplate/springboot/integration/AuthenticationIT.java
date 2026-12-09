@@ -24,7 +24,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
         // Proxy the repository spy through its interface, not its generated Mockito class.
         "spring.aop.proxy-target-class=false",
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///auth_test",
@@ -35,7 +37,7 @@ import tools.jackson.databind.JsonNode;
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true"
-})
+    })
 @AutoConfigureRestTestClient
 @Import(AuthenticationIT.UnexpectedFailureEndpoint.class)
 class AuthenticationIT {
@@ -60,28 +62,55 @@ class AuthenticationIT {
         String token = memberToken("database-failure");
         long userId = Long.parseLong(JWT.decode(token).getSubject());
         doThrow(new DataAccessResourceFailureException("sensitive database connection detail"))
-                .when(users).findRoleNameByUserId(userId);
+            .when(users).findRoleNameByUserId(userId);
 
         JsonNode failure = http.put().uri("/users").headers(h -> h.setBearerAuth(token))
-                .body(Map.of("email", "db-failure-update@example.test", "full_name", "Updated Name"))
-                .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult().getResponseBody();
+            .body(
+                Map.of(
+                    "email",
+                    "db-failure-update@example.test",
+                    "full_name",
+                    "Updated Name"
+                )
+            )
+            .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(failure, "INTERNAL_SERVER_ERROR");
-        assertThat(failure.at("/error/message").asString()).isEqualTo("An unexpected error occurred");
-        assertThat(failure.toString()).doesNotContain("sensitive", "DataAccessResourceFailureException", "stack", "trace");
-        assertThat(database.queryForObject("select count(*) from users where email = ?", Long.class,
-                "db-failure-update@example.test")).isZero();
+        assertThat(failure.at("/error/message").asString())
+            .isEqualTo("An unexpected error occurred");
+        assertThat(failure.toString()).doesNotContain(
+            "sensitive",
+            "DataAccessResourceFailureException",
+            "stack",
+            "trace"
+        );
+        assertThat(
+            database.queryForObject(
+                "select count(*) from users where email = ?",
+                Long.class,
+                "db-failure-update@example.test"
+            )
+        ).isZero();
     }
 
     @Test
     void login_credentialLookupFails_returnsSafeInternalServerError() {
         String email = "unavailable@example.test";
         doThrow(new DataAccessResourceFailureException("sensitive database detail"))
-                .when(users).findByEmail(email);
+            .when(users).findByEmail(email);
 
-        JsonNode failure = http.post().uri("/auth/login").body(Map.of("email", email, "password", "Example123"))
-                .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode failure = http.post().uri("/auth/login")
+            .body(Map.of("email", email, "password", "Example123"))
+            .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(failure, "INTERNAL_SERVER_ERROR");
-        assertThat(failure.toString()).doesNotContain("sensitive", "DataAccessResourceFailureException", "Example123");
+        assertThat(failure.toString()).doesNotContain(
+            "sensitive",
+            "DataAccessResourceFailureException",
+            "Example123"
+        );
     }
 
     @Test
@@ -89,23 +118,36 @@ class AuthenticationIT {
         String email = "member@example.test";
         String password = "Example123";
         Map<String, String> registration = Map.of(
-                "email", email, "full_name", "Test Member",
-                "password", password, "confirm_password", password);
+            "email",
+            email,
+            "full_name",
+            "Test Member",
+            "password",
+            password,
+            "confirm_password",
+            password
+        );
 
-        EntityExchangeResult<JsonNode> registered = http.post().uri("/auth/register").body(registration)
-                .exchange().expectStatus().isCreated().expectBody(JsonNode.class).returnResult();
+        EntityExchangeResult<JsonNode> registered = http.post().uri("/auth/register")
+            .body(registration)
+            .exchange().expectStatus().isCreated().expectBody(JsonNode.class).returnResult();
         JsonNode envelope = registered.getResponseBody();
+
         assertThat(envelope.propertyNames()).containsExactly("data");
         JsonNode member = envelope.get("data");
         assertThat(member.propertyNames()).containsExactlyInAnyOrder("id", "email", "full_name");
         assertThat(member.get("email").asString()).isEqualTo(email);
         assertThat(member.get("full_name").asString()).isEqualTo("Test Member");
-        Long storedId = database.queryForObject("select id from users where email = ?", Long.class, email);
+        Long storedId = database.queryForObject(
+            "select id from users where email = ?",
+            Long.class,
+            email
+        );
         assertThat(member.get("id").longValue()).isEqualTo(storedId);
 
         EntityExchangeResult<JsonNode> login = http.post().uri("/auth/login")
-                .body(Map.of("email", email, "password", password)).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
+            .body(Map.of("email", email, "password", password)).exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
         assertThat(login.getResponseBody().propertyNames()).containsExactly("data");
         assertThat(login.getResponseBody().get("data").propertyNames()).containsExactly("token");
         String token = login.getResponseBody().get("data").get("token").asString();
@@ -116,11 +158,16 @@ class AuthenticationIT {
         String newEmail = "updated@example.test";
         Map<String, String> profile = Map.of("email", newEmail, "full_name", "Updated Member");
         EntityExchangeResult<JsonNode> updated = http.put().uri("/users")
-                .headers(headers -> headers.setBearerAuth(token)).body(profile).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
+            .headers(headers -> headers.setBearerAuth(token)).body(profile).exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
         assertThat(updated.getResponseBody().propertyNames()).containsExactly("data");
         JsonNode user = updated.getResponseBody().get("data");
-        assertThat(user.propertyNames()).containsExactlyInAnyOrder("id", "email", "full_name", "role");
+        assertThat(user.propertyNames()).containsExactlyInAnyOrder(
+            "id",
+            "email",
+            "full_name",
+            "role"
+        );
         assertThat(user.get("id").longValue()).isEqualTo(storedId);
         assertThat(user.get("email").asString()).isEqualTo(newEmail);
         assertThat(user.get("full_name").asString()).isEqualTo("Updated Member");
@@ -131,13 +178,23 @@ class AuthenticationIT {
     void loginDetailsUseTheAccountIdAndDoNotExposeThePasswordHashInLogs() {
         String email = "access-snapshot@example.test";
         String password = "Example123";
-        http.post().uri("/auth/register").body(Map.of(
-                "email", email,
-                "full_name", "Snapshot Member",
-                "password", password,
-                "confirm_password", password
-            )).exchange().expectStatus().isCreated();
-        Long id = database.queryForObject("select id from users where email = ?", Long.class, email);
+        http.post().uri("/auth/register").body(
+            Map.of(
+                "email",
+                email,
+                "full_name",
+                "Snapshot Member",
+                "password",
+                password,
+                "confirm_password",
+                password
+            )
+        ).exchange().expectStatus().isCreated();
+        Long id = database.queryForObject(
+            "select id from users where email = ?",
+            Long.class,
+            email
+        );
 
         var details = userDetailsService.loadUserByUsername(email);
         assertThat(details.getUsername()).isEqualTo(id.toString());
@@ -153,20 +210,48 @@ class AuthenticationIT {
         String overLimit = password + "x";
         assertThat(password.getBytes(StandardCharsets.UTF_8)).hasSize(72);
 
-        http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Boundary Member",
-                "password", password, "confirm_password", password)).exchange().expectStatus().isCreated();
-        JsonNode invalid = http.post().uri("/auth/register").body(Map.of("email", "overlong@example.test",
-                        "full_name", "Boundary Member", "password", overLimit, "confirm_password", overLimit))
-                .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult().getResponseBody();
+        http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    email,
+                    "full_name",
+                    "Boundary Member",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange().expectStatus().isCreated();
+        JsonNode invalid = http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    "overlong@example.test",
+                    "full_name",
+                    "Boundary Member",
+                    "password",
+                    overLimit,
+                    "confirm_password",
+                    overLimit
+                )
+            )
+            .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(invalid, "VALIDATION_FAILED");
         assertThat(invalid.at("/error/fields/0/field").asString()).isEqualTo("password");
         assertThat(invalid.at("/error/fields/0/code").asString()).isEqualTo("INVALID_LENGTH");
         assertThat(invalid.toString()).doesNotContain(password);
 
         http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
-                .exchange().expectStatus().isOk();
-        JsonNode failure = http.post().uri("/auth/login").body(Map.of("email", email, "password", overLimit))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .exchange().expectStatus().isOk();
+        JsonNode failure = http.post().uri("/auth/login")
+            .body(Map.of("email", email, "password", overLimit))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertError(failure, "UNAUTHORIZED");
         assertThat(failure.toString()).doesNotContain(password);
     }
@@ -176,51 +261,85 @@ class AuthenticationIT {
         String fullName = "A".repeat(255);
         String email = "a".repeat(242) + "@example.test";
         String password = "Example123";
-        Map<String, String> registration = Map.of("email", email, "full_name", fullName,
-                "password", password, "confirm_password", password);
+        Map<String, String> registration = Map.of(
+            "email",
+            email,
+            "full_name",
+            fullName,
+            "password",
+            password,
+            "confirm_password",
+            password
+        );
         JsonNode account = http.post().uri("/auth/register").body(registration)
-                .exchange().expectStatus().isCreated().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .exchange().expectStatus().isCreated().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
         long id = account.at("/data/id").longValue();
-        String member = http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
-                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
-                .at("/data/token").asString();
+        String member = http.post().uri("/auth/login")
+            .body(Map.of("email", email, "password", password))
+            .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult()
+            .getResponseBody()
+            .at("/data/token").asString();
         String admin = adminToken("field-length");
-        long roleId = database.queryForObject("select role_id from users where id = ?", Long.class, id);
+        long roleId = database.queryForObject(
+            "select role_id from users where id = ?",
+            Long.class,
+            id
+        );
 
         http.put().uri("/users").headers(h -> h.setBearerAuth(member))
-                .body(Map.of("full_name", fullName, "email", email)).exchange().expectStatus().isOk();
+            .body(Map.of("full_name", fullName, "email", email)).exchange().expectStatus()
+            .isOk();
         http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
-                .body(Map.of("full_name", fullName, "email", email, "role_id", roleId)).exchange().expectStatus().isOk();
+            .body(Map.of("full_name", fullName, "email", email, "role_id", roleId)).exchange()
+            .expectStatus().isOk();
 
         String longName = fullName + "A";
         String longEmail = "a" + email;
-        assertAccountFieldLengthsRejected(http.post().uri("/auth/register").body(Map.of(
-                "full_name", longName, "email", longEmail, "password", password, "confirm_password", password)).exchange());
-        assertAccountFieldLengthsRejected(http.put().uri("/users").headers(h -> h.setBearerAuth(member))
-                .body(Map.of("full_name", longName, "email", longEmail)).exchange());
-        assertAccountFieldLengthsRejected(http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
-                .body(Map.of("full_name", longName, "email", longEmail, "role_id", roleId)).exchange());
+        assertAccountFieldLengthsRejected(
+            http.post().uri("/auth/register").body(
+                Map.of(
+                    "full_name",
+                    longName,
+                    "email",
+                    longEmail,
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            ).exchange()
+        );
+        assertAccountFieldLengthsRejected(
+            http.put().uri("/users").headers(h -> h.setBearerAuth(member))
+                .body(Map.of("full_name", longName, "email", longEmail)).exchange()
+        );
+        assertAccountFieldLengthsRejected(
+            http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
+                .body(Map.of("full_name", longName, "email", longEmail, "role_id", roleId))
+                .exchange()
+        );
     }
 
     private void assertAccountFieldLengthsRejected(RestTestClient.ResponseSpec response) {
         response.expectStatus().isBadRequest().expectBody()
-                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.error.fields[0].field").isEqualTo("email")
-                .jsonPath("$.error.fields[0].code").isEqualTo("INVALID_LENGTH")
-                .jsonPath("$.error.fields[1].field").isEqualTo("full_name")
-                .jsonPath("$.error.fields[1].code").isEqualTo("INVALID_LENGTH");
+            .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+            .jsonPath("$.error.fields[0].field").isEqualTo("email")
+            .jsonPath("$.error.fields[0].code").isEqualTo("INVALID_LENGTH")
+            .jsonPath("$.error.fields[1].field").isEqualTo("full_name")
+            .jsonPath("$.error.fields[1].code").isEqualTo("INVALID_LENGTH");
     }
 
     @Test
     void listUsers_pageSizeExceedsConfiguredMaximum_returnsFieldError() {
         String token = adminToken("page-limit");
         http.get().uri("/users?page_size=12").headers(h -> h.setBearerAuth(token))
-                .exchange().expectStatus().isOk();
+            .exchange().expectStatus().isOk();
         http.get().uri("/users?page_size=13").headers(h -> h.setBearerAuth(token))
-                .exchange().expectStatus().isBadRequest().expectBody()
-                .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
-                .jsonPath("$.error.fields[0].field").isEqualTo("page_size")
-                .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+            .exchange().expectStatus().isBadRequest().expectBody()
+            .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+            .jsonPath("$.error.fields[0].field").isEqualTo("page_size")
+            .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
     }
 
     @Test
@@ -229,8 +348,10 @@ class AuthenticationIT {
         memberToken("page-order-member");
         var ids = database.queryForList("select id from users order by id limit 2", Long.class);
         for (int page = 1; page <= 2; page++) {
-            JsonNode body = http.get().uri("/users?page_size=1&page={page}", page).headers(h -> h.setBearerAuth(token))
-                    .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+            JsonNode body = http.get().uri("/users?page_size=1&page={page}", page)
+                .headers(h -> h.setBearerAuth(token))
+                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult()
+                .getResponseBody();
             assertThat(body.at("/data/items").size()).isOne();
             assertThat(body.at("/data/items/0/id").longValue()).isEqualTo(ids.get(page - 1));
         }
@@ -239,9 +360,10 @@ class AuthenticationIT {
     @Test
     void userPageUsesDataEnvelopeWithItems() {
         EntityExchangeResult<JsonNode> response = http.get().uri("/users?page_size=10&page=1")
-                .headers(h -> h.setBearerAuth(adminToken("page-reader"))).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
+            .headers(h -> h.setBearerAuth(adminToken("page-reader"))).exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
         JsonNode body = response.getResponseBody();
+
         assertThat(body.propertyNames()).containsExactly("data");
         assertThat(body.get("data").propertyNames()).containsExactlyInAnyOrder("total", "items");
         assertThat(body.get("data").get("items").isArray()).isTrue();
@@ -250,7 +372,8 @@ class AuthenticationIT {
     @Test
     void actuatorHealthRemainsRaw() {
         JsonNode health = http.get().uri("/actuator/health").exchange().expectStatus().isOk()
-                .expectBody(JsonNode.class).returnResult().getResponseBody();
+            .expectBody(JsonNode.class).returnResult().getResponseBody();
+
         assertThat(health.has("status")).isTrue();
         assertThat(health.has("data")).isFalse();
     }
@@ -259,51 +382,111 @@ class AuthenticationIT {
     void adminDeleteKeepsNoContentAndEmptyBody() {
         String adminEmail = "admin-envelope@example.test";
         String password = "Example123";
-        http.post().uri("/auth/register").body(Map.of("email", adminEmail, "full_name", "Test Admin",
-                "password", password, "confirm_password", password)).exchange().expectStatus().isCreated();
-        database.update("update users set role_id = (select id from role where name = 'ADMIN') where email = ?", adminEmail);
-        EntityExchangeResult<JsonNode> targetResponse = http.post().uri("/auth/register").body(Map.of(
-                "email", "delete-target@example.test", "full_name", "Delete Target",
-                "password", password, "confirm_password", password)).exchange()
-                .expectStatus().isCreated().expectBody(JsonNode.class).returnResult();
+        http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    adminEmail,
+                    "full_name",
+                    "Test Admin",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange().expectStatus().isCreated();
+        database.update(
+            """
+                update users set role_id = (select id from role where name = 'ADMIN')
+                where email = ?
+                """,
+            adminEmail
+        );
+        EntityExchangeResult<JsonNode> targetResponse = http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    "delete-target@example.test",
+                    "full_name",
+                    "Delete Target",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange()
+            .expectStatus().isCreated().expectBody(JsonNode.class).returnResult();
         long targetId = targetResponse.getResponseBody().get("data").get("id").longValue();
-        JsonNode login = http.post().uri("/auth/login").body(Map.of("email", adminEmail, "password", password))
-                .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode login = http.post().uri("/auth/login")
+            .body(Map.of("email", adminEmail, "password", password))
+            .exchange().expectStatus().isOk().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
         String token = login.get("data").get("token").asString();
 
-        http.delete().uri("/admin/users/{id}", targetId).headers(headers -> headers.setBearerAuth(token))
-                .exchange().expectStatus().isNoContent().expectBody().isEmpty();
+        http.delete().uri("/admin/users/{id}", targetId)
+            .headers(headers -> headers.setBearerAuth(token))
+            .exchange().expectStatus().isNoContent().expectBody().isEmpty();
     }
 
     @Test
     void missingAndInvalidCredentialsReturnTheStandard401Envelope() {
-        JsonNode missing = http.put().uri("/users").body(Map.of("email", "x@example.test", "full_name", "Example"))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode missing = http.put().uri("/users")
+            .body(Map.of("email", "x@example.test", "full_name", "Example"))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertError(missing, "UNAUTHORIZED");
 
         String token = memberToken("jwt-errors");
         JsonNode invalid = http.put().uri("/users").headers(h -> h.setBearerAuth("not-a-jwt"))
-                .body(Map.of("email", "x@example.test", "full_name", "Example"))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .body(Map.of("email", "x@example.test", "full_name", "Example"))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertError(invalid, "UNAUTHORIZED");
 
         String email = "bad-password-" + System.nanoTime() + "@example.test";
         String password = "Example123";
-        http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Test Member", "password", password,
-                "confirm_password", password)).exchange().expectStatus().isCreated();
-        JsonNode badLogin = http.post().uri("/auth/login").body(Map.of("email", email, "password", "WrongPass123!"))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+        http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    email,
+                    "full_name",
+                    "Test Member",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange().expectStatus().isCreated();
+        JsonNode badLogin = http.post().uri("/auth/login")
+            .body(Map.of("email", email, "password", "WrongPass123!"))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertError(badLogin, "UNAUTHORIZED");
         JsonNode unknownEmail = http.post().uri("/auth/login")
-                .body(Map.of("email", "missing-account@example.test", "password", password))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .body(Map.of("email", "missing-account@example.test", "password", password))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertThat(unknownEmail).isEqualTo(badLogin);
 
         String missingExpiry = JWT.create().withSubject(JWT.decode(token).getSubject())
-                .sign(com.auth0.jwt.algorithms.Algorithm.HMAC256(jwtProperties.getSecretKey().getBytes()));
-        JsonNode expiredShape = http.put().uri("/users").headers(h -> h.setBearerAuth(missingExpiry))
-                .body(Map.of("email", "x@example.test", "full_name", "Example"))
-                .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .sign(
+                com.auth0.jwt.algorithms.Algorithm
+                    .HMAC256(jwtProperties.getSecretKey().getBytes())
+            );
+        JsonNode expiredShape = http.put().uri("/users")
+            .headers(h -> h.setBearerAuth(missingExpiry))
+            .body(Map.of("email", "x@example.test", "full_name", "Example"))
+            .exchange().expectStatus().isUnauthorized().expectBody(JsonNode.class)
+            .returnResult().getResponseBody();
+
         assertError(expiredShape, "UNAUTHORIZED");
         assertThat(token).isNotBlank();
     }
@@ -312,25 +495,52 @@ class AuthenticationIT {
     void authenticatedCallerWithoutAdminAuthorityGets403() {
         String token = memberToken("member-forbidden");
         JsonNode error = http.delete().uri("/admin/users/1").headers(h -> h.setBearerAuth(token))
-                .exchange().expectStatus().isForbidden().expectBody(JsonNode.class).returnResult().getResponseBody();
+            .exchange().expectStatus().isForbidden().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(error, "FORBIDDEN");
     }
 
     @Test
     void malformedJsonAndFieldValidationReturnStableCodesAndWireNames() {
-        JsonNode malformed = http.post().uri("/auth/register").contentType(MediaType.APPLICATION_JSON).body("{")
-                .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode malformed = http.post().uri("/auth/register")
+            .contentType(MediaType.APPLICATION_JSON).body("{")
+            .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(malformed, "INVALID_REQUEST");
 
-        JsonNode validation = http.post().uri("/auth/register").body(Map.of("email", "bad", "full_name", "", "password", "x", "confirm_password", "x"))
-                .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult().getResponseBody();
-        assertError(validation, "VALIDATION_FAILED");
-        assertThat(validation.at("/error/fields").toString()).isEqualTo("[{\"field\":\"email\",\"code\":\"INVALID_FORMAT\"},{\"field\":\"full_name\",\"code\":\"INVALID_FORMAT\"},{\"field\":\"full_name\",\"code\":\"REQUIRED\"},{\"field\":\"password\",\"code\":\"INVALID_FORMAT\"}]");
-        assertThat(validation.at("/error/message").asString()).isEqualTo("Request validation failed");
+        JsonNode validation = http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    "bad",
+                    "full_name",
+                    "",
+                    "password",
+                    "x",
+                    "confirm_password",
+                    "x"
+                )
+            )
+            .exchange().expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
 
-        JsonNode badPage = http.get().uri("/users?page=0").headers(h -> h.setBearerAuth(adminToken("page-validation")))
-                .exchange().expectStatus().isBadRequest()
-                .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertError(validation, "VALIDATION_FAILED");
+        assertThat(validation.at("/error/fields").toString()).isEqualTo(
+            "[{\"field\":\"email\",\"code\":\"INVALID_FORMAT\"},"
+                + "{\"field\":\"full_name\",\"code\":\"INVALID_FORMAT\"},"
+                + "{\"field\":\"full_name\",\"code\":\"REQUIRED\"},"
+                + "{\"field\":\"password\",\"code\":\"INVALID_FORMAT\"}]"
+        );
+        assertThat(validation.at("/error/message").asString())
+            .isEqualTo("Request validation failed");
+
+        JsonNode badPage = http.get().uri("/users?page=0")
+            .headers(h -> h.setBearerAuth(adminToken("page-validation")))
+            .exchange().expectStatus().isBadRequest()
+            .expectBody(JsonNode.class).returnResult().getResponseBody();
+
         assertError(badPage, "VALIDATION_FAILED");
         assertThat(badPage.at("/error/fields").toString()).contains("page", "OUT_OF_RANGE");
     }
@@ -338,62 +548,124 @@ class AuthenticationIT {
     @Test
     void resourceAndBindingErrorsUseStandardEnvelopesAndKeepMvcHeaders() {
         String token = memberToken("mvc-errors");
-        JsonNode missing = http.get().uri("/missing-route").headers(h -> h.setBearerAuth(token)).exchange()
-                .expectStatus().isNotFound().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode missing = http.get().uri("/missing-route").headers(h -> h.setBearerAuth(token))
+            .exchange()
+            .expectStatus().isNotFound().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(missing, "NOT_FOUND");
 
         var method = http.post().uri("/users").headers(h -> h.setBearerAuth(token)).exchange()
-                .expectStatus().isEqualTo(405).expectBody(JsonNode.class).returnResult();
+            .expectStatus().isEqualTo(405).expectBody(JsonNode.class).returnResult();
         assertError(method.getResponseBody(), "METHOD_NOT_ALLOWED");
-        assertThat(method.getResponseHeaders().getAllow()).contains(org.springframework.http.HttpMethod.GET, org.springframework.http.HttpMethod.PUT);
+        assertThat(method.getResponseHeaders().getAllow()).contains(
+            org.springframework.http.HttpMethod.GET,
+            org.springframework.http.HttpMethod.PUT
+        );
 
-        var media = http.put().uri("/users").headers(h -> h.setBearerAuth(token)).contentType(MediaType.TEXT_PLAIN).body("nope")
-                .exchange().expectStatus().isEqualTo(415).expectBody(JsonNode.class).returnResult();
+        var media = http.put().uri("/users").headers(h -> h.setBearerAuth(token))
+            .contentType(MediaType.TEXT_PLAIN).body("nope")
+            .exchange().expectStatus().isEqualTo(415).expectBody(JsonNode.class).returnResult();
         assertError(media.getResponseBody(), "UNSUPPORTED_MEDIA_TYPE");
         assertThat(media.getResponseHeaders().getFirst("Accept")).contains("application/json");
 
         String adminToken = adminToken("invalid-path");
-        JsonNode badId = http.delete().uri("/admin/users/not-a-number").headers(h -> h.setBearerAuth(adminToken)).exchange()
-                .expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode badId = http.delete().uri("/admin/users/not-a-number")
+            .headers(h -> h.setBearerAuth(adminToken)).exchange()
+            .expectStatus().isBadRequest().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(badId, "INVALID_REQUEST");
     }
 
     @Test
     void duplicateEmailReturnsConflict() {
         String email = "conflict-" + System.nanoTime() + "@example.test";
-        Map<String, String> registration = Map.of("email", email, "full_name", "Test Member", "password", "Example123", "confirm_password", "Example123");
+        Map<String, String> registration = Map.of(
+            "email",
+            email,
+            "full_name",
+            "Test Member",
+            "password",
+            "Example123",
+            "confirm_password",
+            "Example123"
+        );
         http.post().uri("/auth/register").body(registration).exchange().expectStatus().isCreated();
         JsonNode conflict = http.post().uri("/auth/register").body(registration).exchange()
-                .expectStatus().isEqualTo(409).expectBody(JsonNode.class).returnResult().getResponseBody();
+            .expectStatus().isEqualTo(409).expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(conflict, "EMAIL_ALREADY_EXISTS");
     }
 
     @Test
     void unexpectedServerErrorDoesNotExposeExceptionDetails() {
         String token = memberToken("unexpected");
-        JsonNode failure = http.get().uri("/test-only/failure").headers(h -> h.setBearerAuth(token)).exchange()
-                .expectStatus().is5xxServerError().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode failure = http.get().uri("/test-only/failure").headers(h -> h.setBearerAuth(token))
+            .exchange()
+            .expectStatus().is5xxServerError().expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
         assertError(failure, "INTERNAL_SERVER_ERROR");
-        assertThat(failure.toString()).doesNotContain("sensitive internal detail", "IllegalStateException", "stack trace");
+        assertThat(failure.toString()).doesNotContain(
+            "sensitive internal detail",
+            "IllegalStateException",
+            "stack trace"
+        );
     }
 
     private String memberToken(String prefix) {
         String email = prefix + "-" + System.nanoTime() + "@example.test";
         String password = "Example123";
-        http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Test Member", "password", password,
-                "confirm_password", password)).exchange().expectStatus().isCreated();
-        return http.post().uri("/auth/login").body(Map.of("email", email, "password", password)).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody().at("/data/token").asString();
+        http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    email,
+                    "full_name",
+                    "Test Member",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange().expectStatus().isCreated();
+        return http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
+            .exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
+            .at("/data/token").asString();
     }
 
     private String adminToken(String prefix) {
         String email = prefix + "-" + System.nanoTime() + "@example.test";
         String password = "Example123";
-        http.post().uri("/auth/register").body(Map.of("email", email, "full_name", "Test Admin", "password", password,
-                "confirm_password", password)).exchange().expectStatus().isCreated();
-        database.update("update users set role_id = (select id from role where name = 'ADMIN') where email = ?", email);
-        return http.post().uri("/auth/login").body(Map.of("email", email, "password", password)).exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody().at("/data/token").asString();
+        http.post().uri("/auth/register")
+            .body(
+                Map.of(
+                    "email",
+                    email,
+                    "full_name",
+                    "Test Admin",
+                    "password",
+                    password,
+                    "confirm_password",
+                    password
+                )
+            )
+            .exchange().expectStatus().isCreated();
+        database.update(
+            """
+                update users set role_id = (select id from role where name = 'ADMIN')
+                where email = ?
+                """,
+            email
+        );
+        return http.post().uri("/auth/login").body(Map.of("email", email, "password", password))
+            .exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
+            .at("/data/token").asString();
     }
 
     private void assertError(JsonNode response, String code) {
@@ -401,7 +673,11 @@ class AuthenticationIT {
         assertThat(response.at("/error/code").asString()).isEqualTo(code);
         assertThat(response.at("/error/message").asString()).isNotBlank();
         if (code.equals("VALIDATION_FAILED")) {
-            assertThat(response.at("/error").propertyNames()).containsExactly("code", "message", "fields");
+            assertThat(response.at("/error").propertyNames()).containsExactly(
+                "code",
+                "message",
+                "fields"
+            );
         } else {
             assertThat(response.at("/error").propertyNames()).containsExactly("code", "message");
         }
@@ -410,7 +686,9 @@ class AuthenticationIT {
     @RestController
     static class UnexpectedFailureEndpoint {
         @GetMapping("/test-only/failure")
-        void fail() { throw new IllegalStateException("sensitive internal detail"); }
+        void fail() {
+            throw new IllegalStateException("sensitive internal detail");
+        }
     }
 
 }
