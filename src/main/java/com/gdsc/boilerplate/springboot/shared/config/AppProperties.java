@@ -29,13 +29,12 @@ public class AppProperties {
 
     @PostConstruct
     void validatePagination() {
-        if (
-            pagination.defaultPage < 1 ||
-            pagination.defaultPageSize < 1 ||
-            pagination.defaultPageSize > pagination.maxPageSize
-        ) {
+        if (pagination.defaultPage < 1
+            || pagination.defaultPageSize < 1
+            || pagination.defaultPageSize > pagination.maxPageSize) {
             throw new IllegalStateException(
-                "Pagination requires default-page >= 1 and 1 <= default-page-size <= max-page-size"
+                "Pagination requires default-page >= 1 and 1 <= default-page-size <="
+                    + " max-page-size"
             );
         }
     }

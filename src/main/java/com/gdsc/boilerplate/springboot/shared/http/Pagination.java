@@ -6,7 +6,8 @@ import org.springframework.data.domain.Pageable;
 
 public final class Pagination {
 
-    private Pagination() {}
+    private Pagination() {
+    }
 
     public static Pageable toPageable(int page, int pageSize, int maxPageSize) {
         if (pageSize > maxPageSize) {
