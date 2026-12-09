@@ -1,6 +1,5 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.profile;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.ValidationPatterns;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotEmpty;
@@ -19,8 +18,8 @@ public record UpdateProfileRequest(
     @Size(max = 255)
     @NotEmpty(message = "{fullname_not_empty}")
     @Schema(example = "Jane Doe")
-    @JsonProperty("full_name")
     String fullName,
+
     @Size(max = 255)
     @NotEmpty(message = "{email_not_empty}")
     @Pattern(
@@ -29,4 +28,5 @@ public record UpdateProfileRequest(
     )
     @Schema(example = "jane.doe@example.com")
     String email
-) {}
+) {
+}

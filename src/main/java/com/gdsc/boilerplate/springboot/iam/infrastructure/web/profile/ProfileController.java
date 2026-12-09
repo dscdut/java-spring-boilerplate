@@ -35,15 +35,37 @@ public class ProfileController {
     @Operation(operationId = "updateUser", tags = "user")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "User updated"),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Forbidden", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Email already exists or a concurrent account write conflicted", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "User updated"
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "Invalid request",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "401",
+            description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Forbidden",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "409",
+            description = "Email already exists or a concurrent account write conflicted",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        )
     })
     public ResponseEntity<ApiResponse<UpdateUserResponse>> updateProfile(
-        @Valid @RequestBody UpdateProfileRequest request,
-        @AuthenticationPrincipal Long authenticatedUserId
+        @Valid
+        @RequestBody
+        UpdateProfileRequest request,
+        @AuthenticationPrincipal
+        Long authenticatedUserId
     ) {
         AccountView updated = profileService.updateProfile(
             authenticatedUserId,
