@@ -30,44 +30,59 @@ import org.springframework.web.bind.annotation.RestController;
 class ArchitectureTest {
 
     private static final String ROOT = "com.gdsc.boilerplate.springboot";
-    private static final Path MAIN_CLASSES = Path.of(
-        "build/classes/java/main"
-    );
+    private static final Path MAIN_CLASSES = Path.of("build/classes/java/main");
     private static final DescribedPredicate<JavaClass> FEATURE_CLASSES =
         resideInAnyPackage(ROOT + ".*..")
             .and(resideOutsideOfPackages(ROOT + ".bootstrap..", ROOT + ".shared.."));
-    private static final ArchRule FEATURE_LAYOUT = classes().that(FEATURE_CLASSES)
-        .and().doNotHaveSimpleName("package-info")
-        .should().resideInAnyPackage(
-            ROOT + ".*.domain..", ROOT + ".*.application..", ROOT + ".*.infrastructure.."
-        );
-    private static final ArchRule MODULE_ACCESS = modules().definedByPackages(ROOT + ".(*)..")
-        .should().onlyDependOnEachOtherThroughClassesThat()
-        .resideInAnyPackage(ROOT + ".*.application.api..", ROOT + ".shared..")
-        .ignoreDependency(resideInAnyPackage(ROOT + ".bootstrap.."), resideInAnyPackage(ROOT + ".*.infrastructure.."));
-    private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS = noClasses()
-        .that().resideInAnyPackage(ROOT + ".*.domain..", ROOT + ".*.application..")
-        .should().dependOnClassesThat().resideInAnyPackage(
-            ROOT + ".*.infrastructure..", ROOT + ".shared.http..",
-            "org.springframework.data.jpa..", "org.springframework.web..",
-            "org.springframework.http..", "org.springframework.security.core..",
-            "org.springframework.security.authentication..", "jakarta.servlet.."
-        );
-    private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB = noClasses()
-        .that(FEATURE_CLASSES)
-        .and()
-        .resideOutsideOfPackage("..web..")
-        .should()
-        .dependOnClassesThat()
-        .resideInAPackage(ROOT + ".*.infrastructure.web..");
+    private static final ArchRule FEATURE_LAYOUT =
+        classes()
+            .that(FEATURE_CLASSES)
+            .and()
+            .doNotHaveSimpleName("package-info")
+            .should()
+            .resideInAnyPackage(
+                ROOT + ".*.domain..",
+                ROOT + ".*.application..",
+                ROOT + ".*.infrastructure.."
+            );
+    private static final ArchRule MODULE_ACCESS =
+        modules()
+            .definedByPackages(ROOT + ".(*)..")
+            .should()
+            .onlyDependOnEachOtherThroughClassesThat()
+            .resideInAnyPackage(ROOT + ".*.application.api..", ROOT + ".shared..")
+            .ignoreDependency(
+                resideInAnyPackage(ROOT + ".bootstrap.."),
+                resideInAnyPackage(ROOT + ".*.infrastructure..")
+            );
+    private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS =
+        noClasses()
+            .that()
+            .resideInAnyPackage(ROOT + ".*.domain..", ROOT + ".*.application..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAnyPackage(
+                ROOT + ".*.infrastructure..",
+                ROOT + ".shared.http..",
+                "org.springframework.data.jpa..",
+                "org.springframework.web..",
+                "org.springframework.http..",
+                "org.springframework.security.core..",
+                "org.springframework.security.authentication..",
+                "jakarta.servlet.."
+            );
+    private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB =
+        noClasses()
+            .that(FEATURE_CLASSES)
+            .and()
+            .resideOutsideOfPackage("..web..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage(ROOT + ".*.infrastructure.web..");
 
     @Test
     void topLevelPackagesHaveNoCycles() {
-        slices()
-            .matching(ROOT + ".(*)..")
-            .should()
-            .beFreeOfCycles()
-            .check(productionClasses());
+        slices().matching(ROOT + ".(*)..").should().beFreeOfCycles().check(productionClasses());
     }
 
     @Test
@@ -158,8 +173,12 @@ class ArchitectureTest {
 
     @Test
     void domainDoesNotDependOnApplication() {
-        noClasses().that().resideInAPackage(ROOT + ".*.domain..")
-            .should().dependOnClassesThat().resideInAPackage(ROOT + ".*.application..")
+        noClasses()
+            .that()
+            .resideInAPackage(ROOT + ".*.domain..")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage(ROOT + ".*.application..")
             .check(productionClasses());
     }
 
@@ -175,9 +194,12 @@ class ArchitectureTest {
 
     @Test
     void siblingModuleCanUsePublishedApi() {
-        JavaClasses fixture = new ClassFileImporter().importClasses(
-            PaymentModuleFixture.PublicApiCaller.class, AccountLookupFixture.class
-        );
+        JavaClasses fixture =
+            new ClassFileImporter()
+                .importClasses(
+                    PaymentModuleFixture.PublicApiCaller.class,
+                    AccountLookupFixture.class
+                );
         FEATURE_LAYOUT.check(fixture);
         INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(fixture);
         MODULE_ACCESS.check(fixture);
@@ -185,16 +207,23 @@ class ArchitectureTest {
 
     @Test
     void siblingModuleCannotImportAnotherModulesInternalDto() {
-        JavaClasses fixture = new ClassFileImporter().importClasses(
-            PaymentModuleFixture.InternalDtoCaller.class, AccountView.class
-        );
-        assertThatThrownBy(() -> MODULE_ACCESS.check(fixture)).isInstanceOf(AssertionError.class)
-            .hasMessageContaining("InternalDtoCaller").hasMessageContaining("AccountView");
+        JavaClasses fixture =
+            new ClassFileImporter()
+                .importClasses(
+                    PaymentModuleFixture.InternalDtoCaller.class,
+                    AccountView.class
+                );
+        assertThatThrownBy(() -> MODULE_ACCESS.check(fixture))
+            .isInstanceOf(AssertionError.class)
+            .hasMessageContaining("InternalDtoCaller")
+            .hasMessageContaining("AccountView");
     }
 
     @Test
-    void rulesRejectAnIsolatedForbiddenDependency(@TempDir Path probe)
-        throws Exception {
+    void rulesRejectAnIsolatedForbiddenDependency(
+        @TempDir
+        Path probe
+    ) throws Exception {
         var compiler = ToolProvider.getSystemJavaCompiler();
         assertThat(compiler).isNotNull();
 
@@ -204,50 +233,49 @@ class ArchitectureTest {
         Files.createDirectories(classes);
         Files.writeString(
             source,
-            "package com.gdsc.boilerplate.springboot.payment.application;\n" +
-                "public final class BoundaryProbe {\n" +
-                "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens tokens;\n" +
-                "}\n"
+            "package com.gdsc.boilerplate.springboot.payment.application;\n"
+                + "public final class BoundaryProbe {\n"
+                + "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens"
+                + " tokens;\n"
+                + "}\n"
         );
-        int compileResult = compiler.run(
-            null,
-            null,
-            null,
-            "-classpath",
-            MAIN_CLASSES.toString(),
-            "-d",
-            classes.toString(),
-            source.toString()
-        );
+        int compileResult =
+            compiler.run(
+                null,
+                null,
+                null,
+                "-classpath",
+                MAIN_CLASSES.toString(),
+                "-d",
+                classes.toString(),
+                source.toString()
+            );
         assertThat(compileResult).isZero();
 
         JavaClasses forbiddenProbe = new ClassFileImporter().importPath(classes);
-        AssertionError violation = org.assertj.core.api.Assertions
-            .catchThrowableOfType(
+        AssertionError violation =
+            org.assertj.core.api.Assertions.catchThrowableOfType(
                 () -> INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(forbiddenProbe),
                 AssertionError.class
             );
         assertThat(violation).isNotNull();
         assertThat(violation.getMessage()).contains("BoundaryProbe", "JwtTokens");
 
-        Path evidence = Path.of(
-            "build/reports/architecture-forbidden-probe.txt"
-        );
+        Path evidence = Path.of("build/reports/architecture-forbidden-probe.txt");
         Files.createDirectories(evidence.getParent());
         Files.writeString(
             evidence,
-            "RED: isolated application -> infrastructure probe failed the rule as expected.\n" +
-                "GREEN: production classes are checked by innerLayersDoNotDependOnAdapters.\n" +
-                violation.getMessage() +
-                "\n"
+            "RED: isolated application -> infrastructure probe failed the rule as expected.\n"
+                + "GREEN: production classes are checked by innerLayersDoNotDependOnAdapters.\n"
+                + violation.getMessage()
+                + "\n"
         );
     }
 
     @Test
     void importsJava25ProductionBytecode() throws Exception {
-        Path applicationClass = MAIN_CLASSES.resolve(
-            "com/gdsc/boilerplate/springboot/Application.class"
-        );
+        Path applicationClass =
+            MAIN_CLASSES.resolve("com/gdsc/boilerplate/springboot/Application.class");
         byte[] bytes = Files.readAllBytes(applicationClass);
         int majorVersion = ((bytes[6] & 0xff) << 8) | (bytes[7] & 0xff);
 
