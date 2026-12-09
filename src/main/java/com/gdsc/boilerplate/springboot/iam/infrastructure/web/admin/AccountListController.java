@@ -35,24 +35,47 @@ public class AccountListController {
     @Operation(operationId = "filterUser", tags = "user")
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Users returned"),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid pagination", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authentication required", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Forbidden", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "Users returned"
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "400",
+            description = "Invalid pagination",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "401",
+            description = "Authentication required",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        ),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "403",
+            description = "Forbidden",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
+        )
     })
     public ResponseEntity<ApiResponse<PageDto<UserInfoResponse>>> listUsers(
         @Positive(message = "{greater_zero}")
-        @RequestParam(name = "page_size", defaultValue = "${app.pagination.default-page-size}") int pageSize,
+        @RequestParam(name = "page_size", defaultValue = "${app.pagination.default-page-size}")
+        int pageSize,
         @Positive(message = "{greater_zero}")
-        @RequestParam(name = "page", defaultValue = "${app.pagination.default-page}") int page
+        @RequestParam(name = "page", defaultValue = "${app.pagination.default-page}")
+        int page
     ) {
         var pageable = Pagination.toPageable(
             page,
             pageSize,
             appProperties.getPagination().getMaxPageSize()
         );
+
         var result = accountListService.getPage(pageable);
-        var items = result.getContent().stream().map(UserMapper.INSTANCE::convertToUserInfoResponse).toList();
-        return ResponseEntity.ok(new ApiResponse<>(new PageDto<>(result.getTotalElements(), items)));
+        var items = result.getContent().stream()
+            .map(UserMapper.INSTANCE::convertToUserInfoResponse)
+            .toList();
+
+        return ResponseEntity.ok(
+            new ApiResponse<>(new PageDto<>(result.getTotalElements(), items))
+        );
     }
 }
