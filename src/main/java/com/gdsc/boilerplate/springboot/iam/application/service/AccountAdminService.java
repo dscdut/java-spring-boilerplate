@@ -5,8 +5,8 @@ import com.gdsc.boilerplate.springboot.iam.application.port.AccountStore;
 import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
 import com.gdsc.boilerplate.springboot.iam.application.port.RoleLookup;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
-import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,27 +21,16 @@ public class AccountAdminService {
 
     @Transactional
     public void delete(Long id) {
-        User user = userRepository
-            .findForDeletion(id)
-            .orElseThrow(UserNotFoundException::new);
+        User user = userRepository.findForDeletion(id).orElseThrow(UserNotFoundException::new);
         user.ensureDeletable();
         userRepository.delete(user);
     }
 
     @Transactional
-    public AccountView update(
-        Long id,
-        String fullName,
-        String email,
-        Long roleId
-    ) {
-        User user = userRepository
-            .findById(id)
-            .orElseThrow(UserNotFoundException::new);
+    public AccountView update(Long id, String fullName, String email, Long roleId) {
+        User user = userRepository.findById(id).orElseThrow(UserNotFoundException::new);
         accountWriter.checkEmail(email, user.getId());
-        var role = roleRepository
-            .findById(roleId)
-            .orElseThrow(RoleNotFoundException::new);
+        var role = roleRepository.findById(roleId).orElseThrow(RoleNotFoundException::new);
         user.updateProfile(fullName, email);
         user.assignRole(role);
         return AccountView.from(accountWriter.saveAndRefresh(user));

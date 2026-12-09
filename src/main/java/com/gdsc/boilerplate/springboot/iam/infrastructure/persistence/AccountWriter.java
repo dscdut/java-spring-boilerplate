@@ -1,8 +1,8 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.persistence;
 
 import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
-import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
@@ -66,12 +66,10 @@ public class AccountWriter implements AccountWrites {
         DataIntegrityViolationException error
     ) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (
-                cause instanceof ConstraintViolationException violation &&
-                User.EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(
+            if (cause instanceof ConstraintViolationException violation
+                && User.EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(
                     violation.getConstraintName()
-                )
-            ) {
+                )) {
                 return new DuplicateEmailException();
             }
         }
