@@ -6,7 +6,9 @@ import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTe
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///swagger_disabled_test",
         "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
         "spring.datasource.username=test",
@@ -14,10 +16,11 @@ import org.springframework.test.web.servlet.client.RestTestClient;
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "springdoc.api-docs.enabled=false",
         "springdoc.swagger-ui.enabled=false"
-})
+    })
 @AutoConfigureRestTestClient
 class SwaggerDisabledIT {
-    @Autowired RestTestClient http;
+    @Autowired
+    RestTestClient http;
 
     @Test
     void disablingDocsDisablesBothUiAndApi() {
