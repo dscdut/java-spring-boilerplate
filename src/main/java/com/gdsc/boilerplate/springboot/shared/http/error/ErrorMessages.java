@@ -13,7 +13,8 @@ public class ErrorMessages {
     private final Locale defaultLocale;
 
     public ErrorMessages(
-        @Qualifier("exceptionMessageSource") MessageSource messageSource,
+        @Qualifier("exceptionMessageSource")
+        MessageSource messageSource,
         AppProperties appProperties
     ) {
         this.messageSource = messageSource;
@@ -32,6 +33,7 @@ public class ErrorMessages {
         Object... parameters
     ) {
         Locale targetLocale = locale == null ? defaultLocale : locale;
+
         return messageSource.getMessage(
             error.messageKey(),
             parameters,

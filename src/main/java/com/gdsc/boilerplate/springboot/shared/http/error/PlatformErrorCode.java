@@ -1,7 +1,11 @@
 package com.gdsc.boilerplate.springboot.shared.http.error;
 
 public enum PlatformErrorCode implements ErrorDescriptor {
-    INVALID_REQUEST("INVALID_REQUEST", "error.invalid_request", "Request is invalid"),
+    INVALID_REQUEST(
+        "INVALID_REQUEST",
+        "error.invalid_request",
+        "Request is invalid"
+    ),
     VALIDATION_FAILED(
         "VALIDATION_FAILED",
         "error.validation_failed",
@@ -37,7 +41,11 @@ public enum PlatformErrorCode implements ErrorDescriptor {
         "error.internal_server_error",
         "An unexpected error occurred"
     ),
-    REQUEST_ERROR("REQUEST_ERROR", "error.request_error", "Request error");
+    REQUEST_ERROR(
+        "REQUEST_ERROR",
+        "error.request_error",
+        "Request error"
+    );
 
     private final String code;
     private final String messageKey;

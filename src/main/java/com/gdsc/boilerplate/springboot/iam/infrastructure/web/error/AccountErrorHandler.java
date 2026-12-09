@@ -1,10 +1,10 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 
-import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.AdminDeletionDeniedException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
 import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
@@ -33,18 +33,12 @@ public class AccountErrorHandler {
 
     @ExceptionHandler(WriteConflictException.class)
     ResponseEntity<ApiErrorResponse> concurrentWrite() {
-        return errors.error(
-            HttpStatus.CONFLICT,
-            AccountErrorCode.ACCOUNT_WRITE_CONFLICT
-        );
+        return errors.error(HttpStatus.CONFLICT, AccountErrorCode.ACCOUNT_WRITE_CONFLICT);
     }
 
     @ExceptionHandler(DuplicateEmailException.class)
     ResponseEntity<ApiErrorResponse> emailConflict() {
-        return errors.error(
-            HttpStatus.CONFLICT,
-            AccountErrorCode.EMAIL_ALREADY_EXISTS
-        );
+        return errors.error(HttpStatus.CONFLICT, AccountErrorCode.EMAIL_ALREADY_EXISTS);
     }
 
     @ExceptionHandler(AdminDeletionDeniedException.class)

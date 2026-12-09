@@ -7,10 +7,13 @@ public record ApiErrorResponse(Error error) {
     public record Error(
         String code,
         String message,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<Field> fields
-    ) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        List<Field> fields
+    ) {
+    }
 
-    public record Field(String field, String code) {}
+    public record Field(String field, String code) {
+    }
 
     public static ApiErrorResponse of(String code, String message) {
         return new ApiErrorResponse(new Error(code, message, null));
