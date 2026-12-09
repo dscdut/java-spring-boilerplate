@@ -9,7 +9,8 @@ import org.junit.jupiter.api.Test;
 
 class UserTest {
 
-    private static final String HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    private static final String HASH =
+        "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
     @Test
     void registrationRequiresBcryptHashAndMemberRole() {
@@ -21,7 +22,9 @@ class UserTest {
         assertThatIllegalArgumentException()
             .isThrownBy(() -> User.register("A Name", "a@example.test", "plain-password", member));
         assertThatIllegalArgumentException()
-            .isThrownBy(() -> User.register("A Name", "a@example.test", HASH, new Role(AccountPolicy.ADMIN)));
+            .isThrownBy(
+                () -> User.register("A Name", "a@example.test", HASH, new Role(AccountPolicy.ADMIN))
+            );
     }
 
     @Test
