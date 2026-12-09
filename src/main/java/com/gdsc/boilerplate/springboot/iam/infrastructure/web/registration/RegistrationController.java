@@ -54,13 +54,13 @@ public class RegistrationController {
         ),
     })
     public ResponseEntity<ApiResponse<RegistrationResponse>> registrationRequest(
-        @Valid @RequestBody RegistrationRequest registrationRequest
+        @Valid
+        @RequestBody
+        RegistrationRequest registrationRequest
     ) {
-        if (
-            !registrationRequest
-                .password()
-                .equals(registrationRequest.confirmPassword())
-        ) {
+        if (!registrationRequest
+            .password()
+            .equals(registrationRequest.confirmPassword())) {
             throw new InvalidSyntaxException("confirm_password", "MISMATCH");
         }
 

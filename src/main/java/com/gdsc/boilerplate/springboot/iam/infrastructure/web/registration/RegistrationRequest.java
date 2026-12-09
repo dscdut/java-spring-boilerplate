@@ -1,6 +1,5 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.ValidationPatterns;
 import com.gdsc.boilerplate.springboot.shared.security.PasswordPolicy;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,8 +18,8 @@ public record RegistrationRequest(
     @Size(max = 255)
     @NotEmpty(message = "{fullname_not_empty}")
     @Schema(example = "Jane Doe")
-    @JsonProperty("full_name")
     String fullName,
+
     @Size(max = 255)
     @NotEmpty(message = "{email_not_empty}")
     @Pattern(
@@ -29,6 +28,7 @@ public record RegistrationRequest(
     )
     @Schema(example = "jane.doe@example.com")
     String email,
+
     @Pattern(
         regexp = ValidationPatterns.PASSWORD_REGEXP,
         message = "{password_invalid}"
@@ -37,19 +37,17 @@ public record RegistrationRequest(
     @MaxUtf8Bytes(PasswordPolicy.BCRYPT_MAX_BYTES)
     @Schema(example = "Password1")
     String password,
+
     @NotEmpty(message = "{registration_confirm_password_not_empty}")
     @Schema(example = "Password1")
-    @JsonProperty("confirm_password")
     String confirmPassword
 ) {
     @Override
     public String toString() {
-        return (
-            "RegistrationRequest[fullName=" +
+        return ("RegistrationRequest[fullName=" +
             fullName +
             ", email=" +
             email +
-            ", password=[REDACTED], confirmPassword=[REDACTED]]"
-        );
+            ", password=[REDACTED], confirmPassword=[REDACTED]]");
     }
 }
