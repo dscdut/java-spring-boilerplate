@@ -34,13 +34,21 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 │   │   ├── dto/          AccountView
 │   │   ├── port/         Account persistence, authentication and token issuance
 │   │   └── service/      Registration, profiles, administration and login
-│   ├── domain/           Users, roles, account rules and domain exceptions
+│   ├── domain/
+│   │   ├── model/        Users, roles and account rules
+│   │   └── exception/    Account errors
 │   └── infrastructure/
 │       ├── bearer/       Incoming JWT filter and 401/403 handlers
 │       ├── login/        Spring Security credential authentication
 │       ├── persistence/  Spring Data queries, locking and write adapters
 │       ├── token/        JWT signing, verification and configuration
-│       └── web/          Controllers, DTOs, HTTP error mapping and route policy
+│       └── web/
+│           ├── registration/  Register a member
+│           ├── login/     Exchange credentials for a token
+│           ├── profile/   Update the signed-in member
+│           ├── admin/     List, update and delete accounts
+│           ├── user/     User response types and their MapStruct mapper
+│           └── error/    Account errors mapped to HTTP
 ├── bootstrap/            Application-wide Spring wiring and fallback error handler
 ├── shared/               Common config, HTTP types, JPA audit fields and security helpers
 └── Application.java
@@ -53,23 +61,36 @@ the user and role by email and builds Spring Security `UserDetails` with the
 account ID as the username. For bearer requests, the filter uses the verified
 user ID as its principal and reads only the current role name from `UserRepository`.
 
-`SecurityConfig` stays in `bootstrap`, where it wires the bearer filter
-into Spring Security. IAM does not depend on `bootstrap`; `shared` depends on neither.
+`bootstrap` assembles the application. For example, `SecurityConfig` wires
+the IAM bearer filter into Spring Security. Keep module-independent config,
+HTTP types, audit fields and security helpers in `shared`.
 
-Within a context, the application defines what it needs from an adapter.
-For example, [`ProfileService`](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/ProfileService.java)
-loads a user through a port, calls the rule on
-[`User`](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java),
-and saves through a port in the same transaction. The implementation lives in
-`infrastructure.persistence`. Domain objects can retain their JPA mapping;
-neither domain objects nor use cases import infrastructure classes.
+Inside a module, adapters call application services and implement the ports those
+services need. Application services call domain code. Keep HTTP types and
+repository implementations in the adapters. Domain entities can use JPA annotations.
+
+### Trace a registration
+
+1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
+2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) owns the transaction. It checks the email, looks up the member role and hashes the password.
+3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
+4. The service saves the user through its [AccountWrites port](src/main/java/com/gdsc/boilerplate/springboot/iam/application/port/AccountWrites.java). [AccountWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/AccountWriter.java) flushes the write and translates a duplicate email into an account error.
+
+[UserTest](src/test/java/com/gdsc/boilerplate/springboot/iam/domain/model/UserTest.java) checks the domain rules. [AuthenticationIT](src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java) exercises the HTTP contract against PostgreSQL. [ProfileConcurrencyIT](src/test/java/com/gdsc/boilerplate/springboot/integration/ProfileConcurrencyIT.java) checks competing writes against the same unique constraint.
+
+### Add a use case to IAM
+
+For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Pass it to `AccountListService` in `iam/application/service`. Add the filtered read to `AccountStore` and implement the query in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
+
+Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerplate/springboot/integration`. Run `./gradlew test --tests '*AuthenticationIT'`. For a new domain rule, put its unit test in the matching `iam/domain` test package.
 
 ### Adding a bounded context
 
-1. Put a distinct business capability alongside `iam`. Keep changes to an existing aggregate in its owning context.
-2. Put rules in `domain`, use cases and their outbound interfaces in `application`, and adapters in `infrastructure` (for example, `web` or `persistence`). Create packages only when they have an implementation.
-3. Put interfaces and projections used by other contexts in `application.api`. Keep controllers, database repositories and Spring Security principals out of that API.
-4. Add the context to [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java), then run `./gradlew test --tests '*ArchitectureTest'`. Cover the use case and its HTTP contract separately; see [testing](docs/testing.md) and [API contracts](docs/api-contract.md).
+1. Put a distinct capability next to `iam`. For example, a `payment` module can own a `payment/domain/model/Payment` and a `payment/application/service/RecordPaymentService`. Keep the transaction on the application service.
+2. Put the storage interface in `payment/application/port`, its implementation in `payment/infrastructure/persistence`, and the endpoint and its request DTO in `payment/infrastructure/web`. Create each package when it has code.
+3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. The caller imports that API. Each module owns its entities, repositories and HTTP types.
+4. For a schema change, add a new Liquibase changeset under `src/main/resources/db/changelog/sql`. Include it in [the master changelog](src/main/resources/db/changelog/db.changelog-master.yaml). Put domain tests in the matching `payment/domain` test package and HTTP/database tests in `integration`.
+5. Run `./gradlew test --tests '*ArchitectureTest'` to check package placement and imports. [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java) discovers modules by their top-level package. Run `./gradlew clean check bootJar` to verify the application. See the [testing guide](docs/testing.md) and [API contract guide](docs/api-contract.md) for test and endpoint examples.
 
 ## Customization
 

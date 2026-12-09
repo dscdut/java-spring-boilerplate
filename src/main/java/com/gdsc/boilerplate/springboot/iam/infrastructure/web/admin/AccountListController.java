@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @Validated
 @RequestMapping("/users")
-public class UserController {
+public class AccountListController {
 
     private final AccountListService accountListService;
     private final AppProperties appProperties;

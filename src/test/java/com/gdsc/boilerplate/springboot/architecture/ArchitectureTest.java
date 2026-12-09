@@ -3,12 +3,20 @@ package com.gdsc.boilerplate.springboot.architecture;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+import static com.tngtech.archunit.library.modules.syntax.ModuleRuleDefinition.modules;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.gdsc.boilerplate.springboot.iam.application.api.AccountLookupFixture;
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
+import com.gdsc.boilerplate.springboot.payment.application.PaymentModuleFixture;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
@@ -25,6 +33,18 @@ class ArchitectureTest {
     private static final Path MAIN_CLASSES = Path.of(
         "build/classes/java/main"
     );
+    private static final DescribedPredicate<JavaClass> FEATURE_CLASSES =
+        resideInAnyPackage(ROOT + ".*..")
+            .and(resideOutsideOfPackages(ROOT + ".bootstrap..", ROOT + ".shared.."));
+    private static final ArchRule FEATURE_LAYOUT = classes().that(FEATURE_CLASSES)
+        .and().doNotHaveSimpleName("package-info")
+        .should().resideInAnyPackage(
+            ROOT + ".*.domain..", ROOT + ".*.application..", ROOT + ".*.infrastructure.."
+        );
+    private static final ArchRule MODULE_ACCESS = modules().definedByPackages(ROOT + ".(*)..")
+        .should().onlyDependOnEachOtherThroughClassesThat()
+        .resideInAnyPackage(ROOT + ".*.application.api..", ROOT + ".shared..")
+        .ignoreDependency(resideInAnyPackage(ROOT + ".bootstrap.."), resideInAnyPackage(ROOT + ".*.infrastructure.."));
     private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS = noClasses()
         .that().resideInAnyPackage(ROOT + ".*.domain..", ROOT + ".*.application..")
         .should().dependOnClassesThat().resideInAnyPackage(
@@ -33,14 +53,13 @@ class ArchitectureTest {
             "org.springframework.http..", "org.springframework.security.core..",
             "org.springframework.security.authentication..", "jakarta.servlet.."
         );
-    private static final ArchRule IAM_LOGIC_DOES_NOT_USE_WEB = noClasses()
-        .that()
-        .resideInAPackage(ROOT + ".iam..")
+    private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB = noClasses()
+        .that(FEATURE_CLASSES)
         .and()
         .resideOutsideOfPackage("..web..")
         .should()
         .dependOnClassesThat()
-        .resideInAPackage(ROOT + ".iam.infrastructure.web..");
+        .resideInAPackage(ROOT + ".*.infrastructure.web..");
 
     @Test
     void topLevelPackagesHaveNoCycles() {
@@ -101,29 +120,27 @@ class ArchitectureTest {
     void sharedDoesNotDependOnFeaturesOrBootstrap() {
         noClasses()
             .that()
-            .resideInAPackage("..shared..")
+            .resideInAPackage(ROOT + ".shared..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage("..iam..", "..bootstrap..")
+            .dependOnClassesThat(FEATURE_CLASSES.or(resideInAnyPackage(ROOT + ".bootstrap..")))
             .check(productionClasses());
     }
 
     @Test
     void featuresAndSharedDoNotDependOnBootstrap() {
         noClasses()
-            .that()
-            .resideInAnyPackage("..iam..", "..shared..")
+            .that(FEATURE_CLASSES.or(resideInAnyPackage(ROOT + ".shared..")))
             .should()
             .dependOnClassesThat()
-            .resideInAPackage("..bootstrap..")
+            .resideInAPackage(ROOT + ".bootstrap..")
             .check(productionClasses());
     }
 
     @Test
-    void bootstrapDoesNotDependOnDomainInternalsOrPolicies() {
+    void bootstrapOnlyUsesIamsBearerAdapter() {
         noClasses()
             .that()
-            .resideInAPackage("..bootstrap..")
+            .resideInAPackage(ROOT + ".bootstrap..")
             .should()
             .dependOnClassesThat(
                 resideInAnyPackage(ROOT + ".iam..")
@@ -133,13 +150,10 @@ class ArchitectureTest {
     }
 
     @Test
-    void featureCodeBelongsToTheThreeIamLayers() {
-        classes().that().resideInAPackage(ROOT + "..")
-            .and().resideOutsideOfPackages(ROOT, ROOT + ".bootstrap..", ROOT + ".shared..")
-            .and().doNotHaveSimpleName("package-info")
-            .should().resideInAnyPackage(
-                ROOT + ".iam.domain..", ROOT + ".iam.application..", ROOT + ".iam.infrastructure.."
-            ).check(productionClasses());
+    void featuresUseTheStandardLayoutAndEachOthersPublishedApi() {
+        JavaClasses classes = productionClasses();
+        FEATURE_LAYOUT.check(classes);
+        MODULE_ACCESS.check(classes);
     }
 
     @Test
@@ -155,8 +169,27 @@ class ArchitectureTest {
     }
 
     @Test
-    void iamLogicDoesNotDependOnWeb() {
-        IAM_LOGIC_DOES_NOT_USE_WEB.check(productionClasses());
+    void featureLogicDoesNotDependOnWeb() {
+        FEATURE_LOGIC_DOES_NOT_USE_WEB.check(productionClasses());
+    }
+
+    @Test
+    void siblingModuleCanUsePublishedApi() {
+        JavaClasses fixture = new ClassFileImporter().importClasses(
+            PaymentModuleFixture.PublicApiCaller.class, AccountLookupFixture.class
+        );
+        FEATURE_LAYOUT.check(fixture);
+        INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(fixture);
+        MODULE_ACCESS.check(fixture);
+    }
+
+    @Test
+    void siblingModuleCannotImportAnotherModulesInternalDto() {
+        JavaClasses fixture = new ClassFileImporter().importClasses(
+            PaymentModuleFixture.InternalDtoCaller.class, AccountView.class
+        );
+        assertThatThrownBy(() -> MODULE_ACCESS.check(fixture)).isInstanceOf(AssertionError.class)
+            .hasMessageContaining("InternalDtoCaller").hasMessageContaining("AccountView");
     }
 
     @Test
@@ -171,7 +204,7 @@ class ArchitectureTest {
         Files.createDirectories(classes);
         Files.writeString(
             source,
-            "package com.gdsc.boilerplate.springboot.iam.application;\n" +
+            "package com.gdsc.boilerplate.springboot.payment.application;\n" +
                 "public final class BoundaryProbe {\n" +
                 "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens tokens;\n" +
                 "}\n"
