@@ -142,6 +142,18 @@ Set `CORS_ALLOWED_ORIGINS` to the comma-separated origins of your browser client
 
 ### Deploy with docker
 
+Compose runs PostgreSQL 16, the same major version as the integration tests.
+The `postgres_data` volume keeps the database across `docker compose down` and
+`up` when you use the same Compose project name.
+
+**Existing Compose databases.** Before recreating the old container, record its
+mounted volume and PostgreSQL version. Stop application writes and take a
+verified backup. The previous Compose file used an anonymous volume. For an
+existing PostgreSQL 16 database, map `postgres_data` to that volume with
+`external: true` and its exact `name` in a Compose override. For another major
+version, keep the old image and volume together until you have tested a logical
+migration to the target version. Verify the application data before resuming writes.
+
 Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_SECRET` (for example with `openssl rand -hex 32`), and start the containers in detached mode:
 
 ```sh
