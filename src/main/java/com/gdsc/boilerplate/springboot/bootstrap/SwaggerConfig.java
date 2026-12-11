@@ -2,17 +2,22 @@ package com.gdsc.boilerplate.springboot.bootstrap;
 
 import static io.swagger.v3.oas.models.security.SecurityScheme.Type.HTTP;
 
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
 import com.gdsc.boilerplate.springboot.shared.config.SwaggerProperties;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+
+import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.RequiredArgsConstructor;
-import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @RequiredArgsConstructor
@@ -44,17 +49,29 @@ public class SwaggerConfig {
     @Bean
     public OpenApiCustomizer customizeOpenAPI() {
         return openApi -> {
-            openApi
-                .getComponents()
-                .getSchemas()
+            if (openApi.getComponents() == null) {
+                openApi.setComponents(new Components());
+            }
+            var components = openApi.getComponents();
+            ModelConverters.getInstance()
+                .readAll(ApiErrorResponse.class)
+                .forEach((name, schema) -> {
+                    if (components.getSchemas() == null
+                        || !components.getSchemas().containsKey(name)) {
+                        components.addSchemas(name, schema);
+                    }
+                });
+
+            var schemas = components.getSchemas();
+            if (schemas == null) {
+                return;
+            }
+            schemas
                 .values()
                 .forEach(schema -> {
-                    if (schema instanceof io.swagger.v3.oas.models.media.Schema) {
-                        io.swagger.v3.oas.models.media.Schema<?> s =
-                            (io.swagger.v3.oas.models.media.Schema<?>) schema;
-                        if (s.getPattern() != null) {
-                            s.setPattern(null); // Remove pattern from schema
-                        }
+                    if (schema instanceof Schema<?> s
+                        && s.getPattern() != null) {
+                        s.setPattern(null); // Remove pattern from schema
                     }
                 });
         };

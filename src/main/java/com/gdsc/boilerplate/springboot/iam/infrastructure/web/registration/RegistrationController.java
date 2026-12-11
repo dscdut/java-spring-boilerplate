@@ -2,12 +2,8 @@ package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
 import com.gdsc.boilerplate.springboot.iam.application.usecase.RegistrationUseCase;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
-import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,26 +29,6 @@ public class RegistrationController {
         produces = MediaType.APPLICATION_JSON_VALUE
     )
     @Operation(operationId = "registrationRequest")
-    @ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "201",
-            description = "Registration successful"
-        ),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = @Content(
-                schema = @Schema(implementation = ApiErrorResponse.class)
-            )
-        ),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "409",
-            description = "Email already exists",
-            content = @Content(
-                schema = @Schema(implementation = ApiErrorResponse.class)
-            )
-        ),
-    })
     public ResponseEntity<ApiResponse<RegistrationResponse>> registrationRequest(
         @Valid
         @RequestBody

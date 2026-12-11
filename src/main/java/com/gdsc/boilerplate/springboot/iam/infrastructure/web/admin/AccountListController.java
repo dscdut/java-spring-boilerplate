@@ -7,11 +7,7 @@ import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
 import com.gdsc.boilerplate.springboot.shared.http.PageDto;
 import com.gdsc.boilerplate.springboot.shared.http.Pagination;
-import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
@@ -34,27 +30,6 @@ public class AccountListController {
     @GetMapping
     @Operation(operationId = "filterUser", tags = "user")
     @SecurityRequirement(name = "bearerAuth")
-    @ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "200",
-            description = "Users returned"
-        ),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "400",
-            description = "Invalid pagination",
-            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
-        ),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "401",
-            description = "Authentication required",
-            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
-        ),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class))
-        )
-    })
     public ResponseEntity<ApiResponse<PageDto<UserInfoResponse>>> listUsers(
         @Positive(message = "{greater_zero}")
         @RequestParam(name = "page_size", defaultValue = "${app.pagination.default-page-size}")

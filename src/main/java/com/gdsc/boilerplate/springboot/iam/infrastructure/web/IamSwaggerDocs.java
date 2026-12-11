@@ -1,0 +1,72 @@
+package com.gdsc.boilerplate.springboot.iam.infrastructure.web;
+
+import com.gdsc.boilerplate.springboot.shared.http.OpenApiResponseSpec;
+import io.swagger.v3.oas.models.responses.ApiResponses;
+import java.util.Map;
+import java.util.function.Consumer;
+import org.springdoc.core.customizers.OperationCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+class IamSwaggerDocs {
+
+    private static final String CONCURRENT_EMAIL_CONFLICT =
+        "Email already exists or a concurrent account write conflicted";
+
+    private static final Map<String, Consumer<OpenApiResponseSpec>> ENDPOINT_RESPONSES = Map.of(
+        "deleteUser",
+        spec -> spec
+            .noContent("User deleted")
+            .error("400", "Invalid user id")
+            .error("401", "Authentication required")
+            .error("403", "Forbidden")
+            .error("404", "User not found"),
+        "updateUser_1",
+        spec -> spec
+            .ok("User updated")
+            .error("400", "Invalid request")
+            .error("401", "Authentication required")
+            .error("403", "Forbidden")
+            .error("404", "User not found")
+            .error("409", CONCURRENT_EMAIL_CONFLICT),
+        "filterUser",
+        spec -> spec
+            .ok("Users returned")
+            .error("400", "Invalid pagination")
+            .error("401", "Authentication required")
+            .error("403", "Forbidden"),
+        "loginRequest",
+        spec -> spec
+            .ok("Login successful")
+            .error("400", "Invalid request")
+            .error("401", "Invalid credentials")
+            .error("500", "Authentication service failure"),
+        "updateUser",
+        spec -> spec
+            .ok("User updated")
+            .error("400", "Invalid request")
+            .error("401", "Authentication required")
+            .error("403", "Forbidden")
+            .error("409", CONCURRENT_EMAIL_CONFLICT),
+        "registrationRequest",
+        spec -> spec
+            .created("Registration successful")
+            .error("400", "Invalid request")
+            .error("409", "Email already exists")
+    );
+
+    @Bean
+    OperationCustomizer iamOperationCustomizer() {
+        return (operation, handlerMethod) -> {
+            var spec = ENDPOINT_RESPONSES.get(operation.getOperationId());
+            if (spec != null) {
+                if (operation.getResponses() == null) {
+                    operation.setResponses(new ApiResponses());
+                }
+                spec.accept(OpenApiResponseSpec.on(operation.getResponses()));
+            }
+            return operation;
+        };
+    }
+}
