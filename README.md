@@ -81,7 +81,7 @@ repository implementations in the adapters. Domain entities can use JPA annotati
 
 ### Add a use case to IAM
 
-For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Pass it to `AccountListService` in `iam/application/service`. Add the filtered read to `UserRepository` in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
+For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Expose it on `AccountListUseCase`, implement it in `AccountListService`, and add the query method to `UserRepository` in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
 
 Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerplate/springboot/integration`. Run `./gradlew test --tests '*AuthenticationIT'`. For a new domain rule, put its unit test in the matching `iam/domain` test package.
 

@@ -1,7 +1,7 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.profile;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
-import com.gdsc.boilerplate.springboot.iam.application.service.ProfileService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.ProfileUseCase;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UpdateUserResponse;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/users")
 public class ProfileController {
 
-    private final ProfileService profileService;
+    private final ProfileUseCase profileService;
 
     @PutMapping(
         consumes = MediaType.APPLICATION_JSON_VALUE,

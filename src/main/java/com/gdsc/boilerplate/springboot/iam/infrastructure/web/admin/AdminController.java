@@ -1,6 +1,6 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.admin;
 
-import com.gdsc.boilerplate.springboot.iam.application.service.AccountAdminService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountAdminUseCase;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UpdateUserResponse;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 public class AdminController {
 
-    private final AccountAdminService accountAdminService;
+    private final AccountAdminUseCase accountAdminService;
 
     @DeleteMapping(value = "/users/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(operationId = "deleteUser", tags = "admin")

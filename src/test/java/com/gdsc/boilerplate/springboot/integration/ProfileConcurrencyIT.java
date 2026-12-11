@@ -3,8 +3,8 @@ package com.gdsc.boilerplate.springboot.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.gdsc.boilerplate.springboot.iam.application.service.AccountAdminService;
-import com.gdsc.boilerplate.springboot.iam.application.service.ProfileService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountAdminUseCase;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.ProfileUseCase;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.util.Map;
@@ -44,10 +44,10 @@ class ProfileConcurrencyIT {
     DataSource dataSource;
 
     @Autowired
-    AccountAdminService adminAccounts;
+    AccountAdminUseCase adminAccounts;
 
     @Autowired
-    ProfileService profiles;
+    ProfileUseCase profiles;
 
     @Autowired
     TransactionTemplate transactions;

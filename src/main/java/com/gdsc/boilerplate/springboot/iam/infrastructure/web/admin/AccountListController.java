@@ -1,6 +1,6 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.admin;
 
-import com.gdsc.boilerplate.springboot.iam.application.service.AccountListService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountListUseCase;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserInfoResponse;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.web.user.UserMapper;
 import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/users")
 public class AccountListController {
 
-    private final AccountListService accountListService;
+    private final AccountListUseCase accountListService;
     private final AppProperties appProperties;
 
     @GetMapping

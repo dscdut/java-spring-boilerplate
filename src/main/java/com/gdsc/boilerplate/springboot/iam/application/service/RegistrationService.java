@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.iam.application.service;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.RegistrationUseCase;
 import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.RoleRepository;
@@ -14,12 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class RegistrationService {
+public class RegistrationService implements RegistrationUseCase {
 
     private final UserWriter userWriter;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Override
     @Transactional
     public AccountView register(
         String fullName,

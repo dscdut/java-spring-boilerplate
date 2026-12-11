@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.iam.application.service;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountAdminUseCase;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
@@ -13,12 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class AccountAdminService {
+public class AccountAdminService implements AccountAdminUseCase {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserWriter userWriter;
 
+    @Override
     @Transactional
     public void delete(Long id) {
         User user = userRepository.findForDeletion(id).orElseThrow(UserNotFoundException::new);
@@ -26,6 +28,7 @@ public class AccountAdminService {
         userRepository.delete(user);
     }
 
+    @Override
     @Transactional
     public AccountView update(Long id, String fullName, String email, Long roleId) {
         User user = userRepository.findById(id).orElseThrow(UserNotFoundException::new);

@@ -1,6 +1,6 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.registration;
 
-import com.gdsc.boilerplate.springboot.iam.application.service.RegistrationService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.RegistrationUseCase;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "authentication")
 public class RegistrationController {
 
-    private final RegistrationService registrationService;
+    private final RegistrationUseCase registrationService;
 
     @PostMapping(
         value = "/register",

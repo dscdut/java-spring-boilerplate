@@ -1,6 +1,6 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.web.login;
 
-import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.LoginUseCase;
 import com.gdsc.boilerplate.springboot.shared.http.ApiResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "authentication")
 public class LoginController {
 
-    private final LoginService loginService;
+    private final LoginUseCase loginService;
 
     @PostMapping(
         value = "/login",

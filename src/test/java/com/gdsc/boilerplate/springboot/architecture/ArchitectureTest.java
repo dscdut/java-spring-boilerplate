@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.gdsc.boilerplate.springboot.iam.application.api.AccountLookupFixture;
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
+import com.gdsc.boilerplate.springboot.iam.application.usecase.LoginUseCase;
 import com.gdsc.boilerplate.springboot.payment.application.PaymentModuleFixture;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -110,6 +111,7 @@ class ArchitectureTest {
             .dependOnClassesThat(
                 resideInAnyPackage("..iam.infrastructure.login..")
                     .or(equivalentTo(LoginService.class))
+                    .or(equivalentTo(LoginUseCase.class))
             )
             .check(classes);
         noClasses()
