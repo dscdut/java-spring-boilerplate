@@ -1,10 +1,10 @@
 package com.gdsc.boilerplate.springboot.iam.application.service;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
-import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
-import com.gdsc.boilerplate.springboot.iam.application.port.RoleLookup;
 import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.RoleRepository;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RegistrationService {
 
-    private final AccountWrites accountWriter;
-    private final RoleLookup roleRepository;
+    private final UserWriter userWriter;
+    private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional
@@ -26,7 +26,7 @@ public class RegistrationService {
         String email,
         String password
     ) {
-        accountWriter.checkEmail(email);
+        userWriter.checkEmail(email);
         var memberRole = roleRepository.findByName(AccountPolicy.MEMBER);
         if (memberRole == null) {
             throw new IllegalStateException(
@@ -40,7 +40,7 @@ public class RegistrationService {
             passwordEncoder.encode(password),
             memberRole
         );
-        var savedUser = accountWriter.save(user);
+        var savedUser = userWriter.save(user);
         log.info("{} registered successfully!", savedUser.getEmail());
         return AccountView.from(savedUser);
     }

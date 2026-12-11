@@ -75,13 +75,13 @@ repository implementations in the adapters. Domain entities can use JPA annotati
 1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
 2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) owns the transaction. It checks the email, looks up the member role and hashes the password.
 3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
-4. The service saves the user through its [AccountWrites port](src/main/java/com/gdsc/boilerplate/springboot/iam/application/port/AccountWrites.java). [AccountWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/AccountWriter.java) flushes the write and translates a duplicate email into an account error.
+4. The service saves the user through [UserWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java) and [UserRepository](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java), flushing the write and translating a duplicate email into an account error.
 
 [UserTest](src/test/java/com/gdsc/boilerplate/springboot/iam/domain/model/UserTest.java) checks the domain rules. [AuthenticationIT](src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java) exercises the HTTP contract against PostgreSQL. [ProfileConcurrencyIT](src/test/java/com/gdsc/boilerplate/springboot/integration/ProfileConcurrencyIT.java) checks competing writes against the same unique constraint.
 
 ### Add a use case to IAM
 
-For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Pass it to `AccountListService` in `iam/application/service`. Add the filtered read to `AccountStore` and implement the query in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
+For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Pass it to `AccountListService` in `iam/application/service`. Add the filtered read to `UserRepository` in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
 
 Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerplate/springboot/integration`. Run `./gradlew test --tests '*AuthenticationIT'`. For a new domain rule, put its unit test in the matching `iam/domain` test package.
 

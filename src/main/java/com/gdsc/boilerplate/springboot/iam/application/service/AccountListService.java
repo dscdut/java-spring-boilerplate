@@ -1,7 +1,7 @@
 package com.gdsc.boilerplate.springboot.iam.application.service;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
-import com.gdsc.boilerplate.springboot.iam.application.port.AccountStore;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AccountListService {
 
-    private final AccountStore userRepository;
+    private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public Page<AccountView> getPage(Pageable pageable) {

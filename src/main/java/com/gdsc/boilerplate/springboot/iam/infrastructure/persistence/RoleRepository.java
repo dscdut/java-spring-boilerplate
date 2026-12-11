@@ -1,8 +1,8 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.persistence;
 
-import com.gdsc.boilerplate.springboot.iam.application.port.RoleLookup;
 import com.gdsc.boilerplate.springboot.iam.domain.model.Role;
-import org.springframework.data.repository.Repository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface RoleRepository extends Repository<Role, Long>, RoleLookup {
+public interface RoleRepository extends JpaRepository<Role, Long> {
+    Role findByName(String name);
 }

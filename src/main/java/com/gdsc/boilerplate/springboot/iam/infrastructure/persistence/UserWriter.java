@@ -1,6 +1,5 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.persistence;
 
-import com.gdsc.boilerplate.springboot.iam.application.port.AccountWrites;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
@@ -16,17 +15,15 @@ import org.springframework.stereotype.Repository;
 @Slf4j
 @Repository
 @RequiredArgsConstructor
-public class AccountWriter implements AccountWrites {
+public class UserWriter {
 
     private final EntityManager entityManager;
     private final UserRepository userRepository;
 
-    @Override
     public void checkEmail(String email) {
         checkEmail(email, null);
     }
 
-    @Override
     public void checkEmail(String email, Long userId) {
         final boolean existsByEmail =
             userId == null
@@ -39,7 +36,6 @@ public class AccountWriter implements AccountWrites {
         }
     }
 
-    @Override
     public User save(User user) {
         try {
             return userRepository.saveAndFlush(user);
@@ -50,7 +46,6 @@ public class AccountWriter implements AccountWrites {
         }
     }
 
-    @Override
     public User saveAndRefresh(User user) {
         User saved = save(user);
         // An overlapping write may have committed a change to a different field.

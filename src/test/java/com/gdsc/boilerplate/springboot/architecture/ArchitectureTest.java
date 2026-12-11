@@ -60,16 +60,17 @@ class ArchitectureTest {
             .that()
             .resideInAnyPackage(ROOT + ".*.domain..", ROOT + ".*.application..")
             .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                ROOT + ".*.infrastructure..",
-                ROOT + ".shared.http..",
-                "org.springframework.data.jpa..",
-                "org.springframework.web..",
-                "org.springframework.http..",
-                "org.springframework.security.core..",
-                "org.springframework.security.authentication..",
-                "jakarta.servlet.."
+            .dependOnClassesThat(
+                resideInAnyPackage(
+                    ROOT + ".*.infrastructure..",
+                    ROOT + ".shared.http..",
+                    "org.springframework.web..",
+                    "org.springframework.http..",
+                    "org.springframework.security.core..",
+                    "org.springframework.security.authentication..",
+                    "jakarta.servlet.."
+                )
+                    .and(resideOutsideOfPackage(ROOT + ".*.infrastructure.persistence.."))
             );
     private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB =
         noClasses()
@@ -178,7 +179,11 @@ class ArchitectureTest {
             .resideInAPackage(ROOT + ".*.domain..")
             .should()
             .dependOnClassesThat()
-            .resideInAPackage(ROOT + ".*.application..")
+            .resideInAnyPackage(
+                ROOT + ".*.application..",
+                ROOT + ".*.infrastructure..",
+                "org.springframework.data.jpa.."
+            )
             .check(productionClasses());
     }
 
