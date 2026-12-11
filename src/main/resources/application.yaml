@@ -6,10 +6,38 @@ spring:
     url: jdbc:postgresql://${POSTGRES_DB_SERVER_ADDRESS:localhost}:${POSTGRES_DB_SERVER_PORT:${POSTGRES_HOST_PORT:5432}}/${POSTGRES_DB}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
-
+  liquibase:
+    enabled: ${LIQUIBASE_ENABLED:true}
+    change-log: ${LIQUIBASE_CHANGE_LOG:classpath:db/changelog/db.changelog-master.yaml}
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
+
+app:
+  default-encoding: ${APP_DEFAULT_ENCODING:UTF-8}
+  default-locale: ${APP_DEFAULT_LOCALE:en}
+  pagination:
+    default-page: ${APP_PAGINATION_DEFAULT_PAGE:1}
+    default-page-size: ${APP_PAGINATION_DEFAULT_PAGE_SIZE:10}
+    max-page-size: ${APP_PAGINATION_MAX_PAGE_SIZE:100}
+
+security:
+  public-post-paths:
+    - /auth/login
+    - /auth/register
+  public-paths:
+    - /actuator/health
+    - /v3/api-docs/**
+    - /swagger-ui/**
+    - /api-docs
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+    allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
+    allowed-headers: ${CORS_ALLOWED_HEADERS:Authorization,Content-Type,Accept,Origin,X-Requested-With}
+    exposed-headers: ${CORS_EXPOSED_HEADERS:Location}
+    allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
+    max-age: ${CORS_MAX_AGE:3600s}
 
 springdoc:
   api-docs:
@@ -42,27 +70,16 @@ jwt:
   issuer: ${JWT_ISSUER:}
   secretKey: ${JWT_SECRET:}
   expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
+  min-secret-bytes: ${JWT_MIN_SECRET_BYTES:32}
+  header-name: ${JWT_HEADER_NAME:Authorization}
+  token-prefix: ${JWT_TOKEN_PREFIX:Bearer }
 
 swagger:
-  contact-name: GDSC DUT
-  contact-mail: dsc.dut@gmail.com
-  contact-url: https://gdsc.community.dev/
-  app-name: Spring Boot Boilerplate Project
-  app-description: "Spring Boot Boilerplate is a starter kit. This project includes : Spring Boot(4.2.0), Spring Data JPA, Spring Validation, Spring Security + JWT Token, PostgreSQL, Mapstruct, Lombok, Swagger"
-  app-version: 1.0.0
-  app-license-url: https://www.apache.org/licenses/LICENSE-2.0.html
-  app-license: Apache 2.0
-
-payment:
-  # Checkout routes are registered only when MoMo is enabled.
-  momo:
-    enabled: ${MOMO_ENABLED:false}
-    base-url: ${MOMO_BASE_URL:}
-    partner-code: ${MOMO_PARTNER_CODE:}
-    access-key: ${MOMO_ACCESS_KEY:}
-    secret-key: ${MOMO_SECRET_KEY:}
-    return-url: ${MOMO_RETURN_URL:}
-    notify-url: ${MOMO_NOTIFY_URL:}
-    order-info: ${MOMO_ORDER_INFO:Order payment}
-    connect-timeout: ${MOMO_CONNECT_TIMEOUT:5s}
-    read-timeout: ${MOMO_READ_TIMEOUT:30s}
+  contact-name: ${SWAGGER_CONTACT_NAME:GDSC DUT}
+  contact-mail: ${SWAGGER_CONTACT_MAIL:dsc.dut@gmail.com}
+  contact-url: ${SWAGGER_CONTACT_URL:https://gdsc.community.dev/}
+  app-name: ${SWAGGER_APP_NAME:Spring Boot Boilerplate Project}
+  app-description: ${SWAGGER_APP_DESCRIPTION:Spring Boot Boilerplate is a starter kit with Spring Boot, Spring Data JPA, Liquibase, Spring Validation, Spring Security + JWT, PostgreSQL, MapStruct, Lombok, and OpenAPI.}
+  app-version: ${SWAGGER_APP_VERSION:1.0.0}
+  app-license-url: ${SWAGGER_APP_LICENSE_URL:https://www.apache.org/licenses/LICENSE-2.0.html}
+  app-license: ${SWAGGER_APP_LICENSE:Apache 2.0}

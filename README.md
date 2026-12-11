@@ -6,57 +6,92 @@
 
 _Spring Boot Boilerplate_ is a **starter kit** designed to help you quickly get started with building a Spring Boot application. This project provides a simple and useful template that incorporates various essential technologies and configurations.
 
+For the optional MoMo payment example, switch to the `example/momo` branch with `git switch example/momo`.
+
+See [Project Structure](#project-structure) for a domain template and a worked account feature.
+
 ## Technologies Used
 
 - **Java (v25) & Gradle (v9.9.2)**: Modern runtime and build toolchain (`io.spring.dependency-management` v1.1.7).
+- **Spotless (v8.12.0) & Eclipse JDT (4.42)** format and check Java sources. [Java formatting](#java-formatting)
 - **Spring Boot (v4.2.0)**: Simplifies the development of Spring applications (`spring-boot-starter-webmvc`, `spring-boot-starter-test`, `spring-boot-starter-webmvc-test`).
 - **Spring Boot Actuator (v4.2.0)**: Exposes application health and monitoring endpoints.
 - **Spring Data JPA (v4.2.0 / Hibernate v7.4.15.Final)**: Provides easy integration with relational databases using Jakarta Persistence (JPA).
 - **Spring Validation (v4.2.0)**: Handles validation of Java Beans and records using Jakarta Validation.
 - **Spring Security (v7.2.0) + Auth0 Java JWT (v4.6.2)**: Secures your application with stateless JWT-based authentication.
 - **PostgreSQL JDBC Driver (v42.7.14)**: Connects the application to PostgreSQL relational databases.
-- **MapStruct (v1.5.3.Final)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
+- **MapStruct (v1.6.3)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
 - **Lombok (v1.18.48)**: Reduces boilerplate code by generating getters, setters, constructors, and loggers.
 - **Swagger / Springdoc OpenAPI (v3.2.1)**: Generates OpenAPI 3 documentation and serves Swagger UI (`springdoc-openapi-starter-webmvc-ui`).
-- **OkHttp (v3.14.9)**: Sends HTTP requests to the MoMo payment gateway API.
-- **Gson (v2.14.0)**: Serializes and deserializes JSON payloads for MoMo API integration.
-- **Apache Commons Codec (v1.22.1)**: Encodes and decodes Base64 data for MoMo payment signing and encryption.
-- **Testcontainers PostgreSQL (v2.0.5) & JUnit Platform (v6.1.3)**: Runs automated integration tests against real PostgreSQL containers in Docker.
+- **Testcontainers PostgreSQL (v2.0.5), JUnit Platform (v6.1.3) & ArchUnit (v1.4.1)**: Runs automated integration and architecture tests against PostgreSQL and compiled Java packages.
 
 ## Project Structure
 
-The project follows a standard Gradle project layout:
+Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 
-```sh
-spring-boot-boilerplate
-├── src
-│   ├── main
-│   │   ├── java
-│   │   │   └── com/gdsc/boilerplate/springboot
-│   │   │       ├── configuration
-│   │   │       ├── controller
-│   │   │       ├── dto
-│   │   │       ├── exceptions
-│   │   │       ├── maper
-│   │   │       ├── model
-│   │   │       ├── payment
-│   │   │       ├── repository
-│   │   │       ├── security
-│   │   │       ├── service
-│   │   │       ├── utils
-│   │   │       └── SpringBootBoilerplateApplication.java
-│   │   └── resources
-│   │       ├── application.yaml
-│   │       ├── application-local.yaml
-│   │       └── messages
-│   └── test
-│       └── java
-│           └── com/gdsc/boilerplate/springboot
-├── .env.example
-├── build.gradle.kts
-├── settings.gradle.kts
-└── gradlew
+```text
+├── iam/                  Identity and access management
+│   ├── application/
+│   │   ├── dto/          AccountView
+│   │   ├── port/         Account persistence, authentication and token issuance
+│   │   └── service/      Registration, profiles, administration and login
+│   ├── domain/
+│   │   ├── model/        Users, roles and account rules
+│   │   └── exception/    Account errors
+│   └── infrastructure/
+│       ├── bearer/       Incoming JWT filter and 401/403 handlers
+│       ├── login/        Spring Security credential authentication
+│       ├── persistence/  Spring Data queries, locking and write adapters
+│       ├── token/        JWT signing, verification and configuration
+│       └── web/
+│           ├── registration/  Register a member
+│           ├── login/     Exchange credentials for a token
+│           ├── profile/   Update the signed-in member
+│           ├── admin/     List, update and delete accounts
+│           ├── user/     User response types and their MapStruct mapper
+│           └── error/    Account errors mapped to HTTP
+├── bootstrap/            Application-wide Spring wiring and fallback error handler
+├── shared/               Common config, HTTP types, JPA audit fields and security helpers
+└── Application.java
 ```
+
+### Dependency boundaries
+
+IAM owns both account lifecycle and authentication. At login, the adapter loads
+the user and role by email and builds Spring Security `UserDetails` with the
+account ID as the username. For bearer requests, the filter uses the verified
+user ID as its principal and reads only the current role name from `UserRepository`.
+
+`bootstrap` assembles the application. For example, `SecurityConfig` wires
+the IAM bearer filter into Spring Security. Keep module-independent config,
+HTTP types, audit fields and security helpers in `shared`.
+
+Inside a module, adapters call application services and implement the ports those
+services need. Application services call domain code. Keep HTTP types and
+repository implementations in the adapters. Domain entities can use JPA annotations.
+
+### Trace a registration
+
+1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
+2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) owns the transaction. It checks the email, looks up the member role and hashes the password.
+3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
+4. The service saves the user through [UserWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java) and [UserRepository](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java), flushing the write and translating a duplicate email into an account error.
+
+[UserTest](src/test/java/com/gdsc/boilerplate/springboot/iam/domain/model/UserTest.java) checks the domain rules. [AuthenticationIT](src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java) exercises the HTTP contract against PostgreSQL. [ProfileConcurrencyIT](src/test/java/com/gdsc/boilerplate/springboot/integration/ProfileConcurrencyIT.java) checks competing writes against the same unique constraint.
+
+### Add a use case to IAM
+
+For example, to let an administrator list accounts by role, add a query parameter to [AccountListController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java). Expose it on `AccountListUseCase`, implement it in `AccountListService`, and add the query method to `UserRepository` in `iam/infrastructure/persistence`. Keep request parameters and response mapping in the web package.
+
+Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerplate/springboot/integration`. Run `./gradlew test --tests '*AuthenticationIT'`. For a new domain rule, put its unit test in the matching `iam/domain` test package.
+
+### Adding a bounded context
+
+1. Put a distinct capability next to `iam`. For example, a `payment` module can own a `payment/domain/model/Payment` and a `payment/application/service/RecordPaymentService`. Keep the transaction on the application service.
+2. Put the storage interface in `payment/application/port`, its implementation in `payment/infrastructure/persistence`, and the endpoint and its request DTO in `payment/infrastructure/web`. Create each package when it has code.
+3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. The caller imports that API. Each module owns its entities, repositories and HTTP types.
+4. For a schema change, add a new Liquibase changeset under `src/main/resources/db/changelog/sql`. Include it in [the master changelog](src/main/resources/db/changelog/db.changelog-master.yaml). Put domain tests in the matching `payment/domain` test package and HTTP/database tests in `integration`.
+5. Run `./gradlew test --tests '*ArchitectureTest'` to check package placement and imports. [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java) discovers modules by their top-level package. Run `./gradlew clean check bootJar` to verify the application. See the [testing guide](docs/testing.md) and [API contract guide](docs/api-contract.md) for test and endpoint examples.
 
 ## Customization
 
@@ -86,7 +121,7 @@ spring:
     password: ${POSTGRES_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
 ```
 
 ### Swagger Configuration
@@ -115,7 +150,9 @@ swagger:
 
 ### Security Configuration
 
-You can customize which endpoints are accessible without token information in the [_SecurityConfiguration.java_](src/main/java/com/gdsc/boilerplate/springboot/configuration/SecurityConfiguration.java) file.
+Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `GET /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
+
+Set `CORS_ALLOWED_ORIGINS` to the comma-separated origins of your browser clients. The default profile allows same-origin use. The local profile also allows `http://localhost:3000` and `http://localhost:8080`. Credentialed cross-origin requests require explicit origins. [Security settings](src/main/resources/application.yaml)
 
 ## Running the Application
 
@@ -127,6 +164,18 @@ You can customize which endpoints are accessible without token information in th
 
 ### Deploy with docker
 
+Compose runs PostgreSQL 16, the same major version as the integration tests.
+The `postgres_data` volume keeps the database across `docker compose down` and
+`up` when you use the same Compose project name.
+
+**Existing Compose databases.** Before recreating the old container, record its
+mounted volume and PostgreSQL version. Stop application writes and take a
+verified backup. The previous Compose file used an anonymous volume. For an
+existing PostgreSQL 16 database, map `postgres_data` to that volume with
+`external: true` and its exact `name` in a Compose override. For another major
+version, keep the old image and volume together until you have tested a logical
+migration to the target version. Verify the application data before resuming writes.
+
 Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_SECRET` (for example with `openssl rand -hex 32`), and start the containers in detached mode:
 
 ```sh
@@ -134,9 +183,32 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+## Java formatting
+
+Java sources use four-space indentation and a 100-character limit. Package and
+import declarations stay on one line and may exceed the limit. Short calls can
+stay on one line. For a multiline method declaration or call, put each parameter
+or argument on its own line. Align the closing parenthesis with the start of the
+statement and keep a short `throws` clause on that line. In a multiline
+`catch`, align each `|` with the first exception type. Use a blank line between
+logical steps, as before the final `chain.doFilter` call in
+[JwtAuthFilter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/bearer/JwtAuthFilter.java).
+
+Gradle applies the same rules to production and test sources. You can also import
+the [formatter profile](gradle/eclipse-formatter.xml) into Eclipse.
+
+| From the project root | When to use it |
+| --- | --- |
+| `./gradlew spotlessApply` | Format Java files after editing. Review the diff before committing. |
+| `./gradlew spotlessCheck` | Check formatting without editing files. |
+
+If Spotless reports `line-length` after formatting, wrap the reported line manually
+and rerun `./gradlew spotlessCheck`.
+
 ## Build the Project
 
-Navigate to the root of the project and run the following command to build and verify the project:
+Run the full build from the project root. The `check` task runs Spotless and the tests,
+and `bootJar` creates the executable JAR.
 
 ```sh
 ./gradlew clean check bootJar
@@ -151,9 +223,11 @@ set -a; . ./.env; set +a
 java -jar build/libs/spring-boot-boilerplate.jar
 ```
 
-Or run locally with the `local` profile (enables Swagger UI):
+To run the backend from Gradle with Swagger UI, start only the database service in Compose. When switching from a running full Compose stack, run `docker compose stop backend` first to free port 8080.
 
 ```sh
+set -a; . ./.env; set +a
+docker compose up -d --wait db
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ```
 
@@ -165,13 +239,9 @@ Once the application is running (with the `local` profile or `SWAGGER_ENABLED=tr
 http://localhost:8080/api-docs
 ```
 
-## Design API
+## API reference
 
-```sh
-https://gdsc-boilerplate-swagger-docs-api-latest.onrender.com/
-```
-
-This provides interactive documentation for your API endpoints. You can also check [docs/api-contract.md](docs/api-contract.md) and [docs/testing.md](docs/testing.md) for endpoint contracts and testing guidelines.
+With Swagger enabled, open `http://localhost:8080/api-docs` for the interactive API or `http://localhost:8080/v3/api-docs` for raw OpenAPI JSON. See [docs/api-contract.md](docs/api-contract.md) and [docs/testing.md](docs/testing.md) for endpoint contracts and testing guidelines.
 
 ## License
 

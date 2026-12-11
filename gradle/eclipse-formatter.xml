@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles version="23">
+    <profile kind="CodeFormatterProfile" name="Boilerplate" version="23">
+        <setting id="org.eclipse.jdt.core.compiler.source" value="25"/>
+        <setting id="org.eclipse.jdt.core.compiler.compliance" value="25"/>
+        <setting id="org.eclipse.jdt.core.formatter.tabulation.char" value="space"/>
+        <setting id="org.eclipse.jdt.core.formatter.tabulation.size" value="4"/>
+        <setting id="org.eclipse.jdt.core.formatter.continuation_indentation" value="1"/>
+        <setting id="org.eclipse.jdt.core.formatter.lineSplit" value="100"/>
+        <setting id="org.eclipse.jdt.core.formatter.comment.line_length" value="100"/>
+        <setting id="org.eclipse.jdt.core.formatter.join_wrapped_lines" value="false"/>
+
+        <!-- JDT alignment 48 puts each item on its own line when a list wraps. -->
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_parameters_in_method_declaration"
+            value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_parameters_in_constructor_declaration"
+            value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_method_invocation"
+            value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_allocation_expression"
+            value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_enum_constant"
+            value="48"/>
+        <!-- Force each enum constant to start on its own line. -->
+        <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="49"/>
+        <setting id="org.eclipse.jdt.core.formatter.alignment_for_record_components" value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_annotation"
+            value="48"/>
+
+        <!-- JDT uses "delcaration" in this preference key. -->
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_method_delcaration"
+            value="separate_lines_if_wrapped"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_method_invocation"
+            value="separate_lines_if_wrapped"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_enum_constant_declaration"
+            value="separate_lines_if_wrapped"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_catch_clause"
+            value="preserve_positions"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_annotation"
+            value="preserve_positions"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.parentheses_positions_in_record_declaration"
+            value="separate_lines_if_wrapped"/>
+
+        <setting id="org.eclipse.jdt.core.formatter.alignment_for_assignment" value="16"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_parameterized_type_references"
+            value="16"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_annotations_on_parameter"
+            value="49"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_method"
+            value="insert"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_record_parameter"
+            value="insert"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_parameter"
+            value="insert"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.continuation_indentation_for_array_initializer"
+            value="1"/>
+    </profile>
+</profiles>

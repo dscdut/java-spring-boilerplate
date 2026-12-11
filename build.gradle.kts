@@ -7,6 +7,8 @@ plugins {
 
     // Use the dependency versions managed by Spring Boot.
     id("io.spring.dependency-management") version "1.1.7"
+
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 // Set the project group ID.
@@ -22,6 +24,18 @@ java {
     }
 }
 
+spotless {
+    java {
+        eclipse("4.42").configFile("gradle/eclipse-formatter.xml")
+
+        forbidRegex(
+            "line-length",
+            """(?m)^(?!(?:package|import) ).{101,}$""",
+            "Wrap Java lines at 100 characters.",
+        )
+    }
+}
+
 // Resolve dependencies from Maven Central.
 repositories {
     mavenCentral()
@@ -33,6 +47,9 @@ dependencies {
 
     // Persist entities with Spring Data JPA and Hibernate.
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+
+    // Manage database schema migrations with Liquibase.
+    implementation("org.springframework.boot:spring-boot-starter-liquibase")
 
     // Validate request fields with Jakarta Validation.
     implementation("org.springframework.boot:spring-boot-starter-validation")
@@ -46,23 +63,14 @@ dependencies {
     // Sign and verify JWT access tokens.
     implementation("com.auth0:java-jwt:4.6.2")
 
-    // Encode and decode Base64 data for MoMo.
-    implementation("commons-codec:commons-codec")
-
     // Load the PostgreSQL JDBC driver at runtime.
     runtimeOnly("org.postgresql:postgresql")
 
     // Declare mappings between entities and DTOs.
-    implementation("org.mapstruct:mapstruct:1.5.3.Final")
+    implementation("org.mapstruct:mapstruct:1.6.3")
 
     // Generate OpenAPI documentation and serve Swagger UI.
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
-
-    // Send HTTP requests to the MoMo API.
-    implementation("com.squareup.okhttp3:okhttp:3.14.9")
-
-    // Read and write JSON payloads for MoMo.
-    implementation("com.google.code.gson:gson")
 
     // Make Lombok annotations available during compilation.
     compileOnly("org.projectlombok:lombok")
@@ -74,7 +82,7 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
 
     // Generate implementations of MapStruct mapper interfaces.
-    annotationProcessor("org.mapstruct:mapstruct-processor:1.5.3.Final")
+    annotationProcessor("org.mapstruct:mapstruct-processor:1.6.3")
 
     // Add Spring Boot test support, JUnit, AssertJ and Mockito.
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -85,13 +93,16 @@ dependencies {
     // Run integration tests against PostgreSQL in Docker.
     testImplementation("org.testcontainers:testcontainers-postgresql")
 
+    // Verify package dependencies against the agreed module boundaries.
+    testImplementation("com.tngtech.archunit:archunit:1.4.1")
+
     // Launch JUnit Platform tests at runtime.
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 // Set the application entry point for Spring Boot.
 springBoot {
-    mainClass = "com.gdsc.boilerplate.springboot.SpringBootBoilerplateApplication"
+    mainClass = "com.gdsc.boilerplate.springboot.Application"
 }
 
 // Keep method parameter names available to Spring at runtime.
