@@ -44,10 +44,6 @@ public record RegistrationRequest(
 ) {
     @Override
     public String toString() {
-        return ("RegistrationRequest[fullName=" +
-            fullName +
-            ", email=" +
-            email +
-            ", password=[REDACTED], confirmPassword=[REDACTED]]");
+        return "RegistrationRequest[REDACTED]";
     }
 }

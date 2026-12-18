@@ -33,7 +33,8 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 ├── iam/                  Identity and access management
 │   ├── application/
 │   │   ├── dto/          AccountView
-│   │   ├── port/         Account persistence, authentication and token issuance
+│   │   ├── port/         Authentication and token issuance
+│   │   ├── usecase/      Interfaces for web adapters
 │   │   └── service/      Registration, profiles, administration and login
 │   ├── domain/
 │   │   ├── model/        Users, roles and account rules
@@ -58,22 +59,24 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 ### Dependency boundaries
 
 IAM owns both account lifecycle and authentication. At login, the adapter loads
-the user and role by email and builds Spring Security `UserDetails` with the
-account ID as the username. For bearer requests, the filter uses the verified
+the account ID, password hash and current role name by email. It builds Spring
+Security `UserDetails` with the account ID as the username. For bearer requests, the filter uses the verified
 user ID as its principal and reads only the current role name from `UserRepository`.
 
 `bootstrap` assembles the application. For example, `SecurityConfig` wires
 the IAM bearer filter into Spring Security. Keep module-independent config,
 HTTP types, audit fields and security helpers in `shared`.
 
-Inside a module, adapters call application services and implement the ports those
-services need. Application services call domain code. Keep HTTP types and
-repository implementations in the adapters. Domain entities can use JPA annotations.
+Web adapters call use-case interfaces. Application services use domain code
+and can call their own module's Spring Data repositories and write adapters
+directly. IAM uses ports for authentication and token generation. Keep HTTP
+types in the web adapter and persistence code in infrastructure. Domain
+entities can use JPA annotations and must remain independent of adapters.
 
 ### Trace a registration
 
 1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
-2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) owns the transaction. It checks the email, looks up the member role and hashes the password.
+2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) computes the BCrypt hash before opening the write transaction. The transaction covers the role lookup and insert. PostgreSQL enforces email uniqueness on insert, including concurrent registrations.
 3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
 4. The service saves the user through [UserWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java) and [UserRepository](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java), flushing the write and translating a duplicate email into an account error.
 
@@ -88,7 +91,7 @@ Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerpl
 ### Adding a bounded context
 
 1. Put a distinct capability next to `iam`. For example, a `payment` module can own a `payment/domain/model/Payment` and a `payment/application/service/RecordPaymentService`. Keep the transaction on the application service.
-2. Put the storage interface in `payment/application/port`, its implementation in `payment/infrastructure/persistence`, and the endpoint and its request DTO in `payment/infrastructure/web`. Create each package when it has code.
+2. Put repositories in `payment/infrastructure/persistence` and HTTP endpoints and request DTOs in `payment/infrastructure/web`. Use `payment/application/port` for contracts such as an external payment gateway.
 3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. The caller imports that API. Each module owns its entities, repositories and HTTP types.
 4. For a schema change, add a new Liquibase changeset under `src/main/resources/db/changelog/sql`. Include it in [the master changelog](src/main/resources/db/changelog/db.changelog-master.yaml). Put domain tests in the matching `payment/domain` test package and HTTP/database tests in `integration`.
 5. Run `./gradlew test --tests '*ArchitectureTest'` to check package placement and imports. [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java) discovers modules by their top-level package. Run `./gradlew clean check bootJar` to verify the application. See the [testing guide](docs/testing.md) and [API contract guide](docs/api-contract.md) for test and endpoint examples.
@@ -105,6 +108,11 @@ jwt:
   secretKey: ${JWT_SECRET:}
   expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
 ```
+
+Use a randomly generated secret of at least 32 UTF-8 bytes for HS256.
+`JWT_MIN_SECRET_BYTES` can raise this minimum. A shorter key prevents startup
+even if the configured threshold is lower. Clients discard access tokens on
+sign-out. Tokens remain valid until expiry unless the account is removed.
 
 ### Database Connection
 
@@ -150,7 +158,7 @@ swagger:
 
 ### Security Configuration
 
-Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `GET /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
+Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `GET /users`, `HEAD /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
 
 Set `CORS_ALLOWED_ORIGINS` to the comma-separated origins of your browser clients. The default profile allows same-origin use. The local profile also allows `http://localhost:3000` and `http://localhost:8080`. Credentialed cross-origin requests require explicit origins. [Security settings](src/main/resources/application.yaml)
 
@@ -182,6 +190,26 @@ Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_SECRET` (for exa
 cp .env.example .env
 docker compose up -d --build
 ```
+
+### JVM startup and profiling
+
+Docker, Gradle `bootRun` and tests use compact object headers on HotSpot 25.
+HTTP requests use virtual threads by default. Set `VIRTUAL_THREADS_ENABLED=false`
+to compare platform threads. The Docker build also trains and verifies a
+Project Leyden AOT cache on the Temurin 25 Alpine JRE with network access disabled.
+Check musl compatibility before adding native libraries or monitoring agents.
+Only training skips Liquibase and schema validation. For a standalone
+`bootJar`, pass `-XX:+UseCompactObjectHeaders` before `-jar` to match the layout.
+
+The Compose example uses four JIT compiler threads, a 3× compilation
+threshold and a 192 MiB initial heap. Repeat the [mixed workload](docs/performance.md#peak-rss-and-login-percentiles)
+under your deployment's CPU and memory limits before adopting the profile.
+Remove `-Xms192m` from `APP_JVM_OPTIONS` for tighter memory limits. Clear
+the variable to restore JVM defaults. Existing `.env` files and standalone
+JARs keep their own settings.
+
+See [Java 25 LTS optimization results](docs/optimization.md) for the before-and-after
+measurements and [the performance guide](docs/performance.md) to reproduce them.
 
 ## Java formatting
 

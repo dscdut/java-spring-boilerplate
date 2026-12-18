@@ -1,5 +1,6 @@
 package com.gdsc.boilerplate.springboot.iam.infrastructure.persistence;
 
+import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
@@ -8,23 +9,30 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    Page<User> findAllByOrderByIdAsc(Pageable pageable);
+    @Query("""
+        select new com.gdsc.boilerplate.springboot.iam.application.dto.AccountView(
+            u.id, u.fullname, u.email, r.id, r.name
+        )
+        from User u join u.role r order by u.id
+        """)
+    Page<AccountView> findAccounts(Pageable pageable);
 
-    @Query("select u from User u join fetch u.role where u.email = ?1")
-    Optional<User> findByEmail(String email);
+    @Query("""
+        select new com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.LoginCredentials(
+            u.id, u.password, u.role.name
+        )
+        from User u where u.email = ?1
+        """)
+    Optional<LoginCredentials> findByEmail(String email);
 
-    @Transactional(readOnly = true)
     @Query("select u.role.name from User u where u.id = ?1")
     Optional<String> findRoleNameByUserId(Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = ?1")
     Optional<User> findForDeletion(Long id);
-
-    boolean existsByEmail(String email);
 
     boolean existsByEmailAndIdNot(String email, Long id);
 }

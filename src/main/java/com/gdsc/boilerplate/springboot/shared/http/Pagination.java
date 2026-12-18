@@ -13,6 +13,9 @@ public final class Pagination {
         if (pageSize > maxPageSize) {
             throw new InvalidSyntaxException("page_size", "OUT_OF_RANGE");
         }
+        if ((page - 1L) * pageSize > Integer.MAX_VALUE) {
+            throw new InvalidSyntaxException("page", "OUT_OF_RANGE");
+        }
         return PageRequest.of(page - 1, pageSize);
     }
 }

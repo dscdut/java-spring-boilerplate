@@ -7,6 +7,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,7 +116,7 @@ class AuthenticationIT {
 
     @Test
     void registeredMemberCanLogInAndUpdateTheirProfileWithTheIssuedToken() {
-        String email = "member@example.test";
+        String email = "member.test+tag@foo-bar.example.test";
         String password = "Example123";
         Map<String, String> registration = Map.of(
             "email",
@@ -296,7 +297,8 @@ class AuthenticationIT {
 
         String longName = fullName + "A";
         String longEmail = "a" + email;
-        assertAccountFieldLengthsRejected(
+        assertAccountFieldsRejected(
+            "INVALID_LENGTH",
             http.post().uri("/auth/register").body(
                 Map.of(
                     "full_name",
@@ -310,24 +312,69 @@ class AuthenticationIT {
                 )
             ).exchange()
         );
-        assertAccountFieldLengthsRejected(
+        assertAccountFieldsRejected(
+            "INVALID_LENGTH",
             http.put().uri("/users").headers(h -> h.setBearerAuth(member))
                 .body(Map.of("full_name", longName, "email", longEmail)).exchange()
         );
-        assertAccountFieldLengthsRejected(
+        assertAccountFieldsRejected(
+            "INVALID_LENGTH",
             http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
                 .body(Map.of("full_name", longName, "email", longEmail, "role_id", roleId))
                 .exchange()
         );
     }
 
-    private void assertAccountFieldLengthsRejected(RestTestClient.ResponseSpec response) {
+    @Test
+    void accountWrites_rejectMalformedNamesAndEmailLabels() {
+        String member = memberToken("format");
+        String admin = adminToken("format-admin");
+        long id = Long.parseLong(JWT.decode(member).getSubject());
+        String name = "Alice  Doe";
+        for (String email : List.of(
+            "alice@foo..example.test",
+            "alice@-foo.example.test",
+            "alice@foo-.example.test",
+            "alice@" + "a".repeat(64) + ".test",
+            ".alice@example.test",
+            "alice.@example.test",
+            "alice..doe@example.test"
+        )) {
+            assertAccountFieldsRejected(
+                "INVALID_FORMAT",
+                http.post().uri("/auth/register").body(
+                    Map.of(
+                        "full_name",
+                        name,
+                        "email",
+                        email,
+                        "password",
+                        "Example123",
+                        "confirm_password",
+                        "Example123"
+                    )
+                ).exchange()
+            );
+            assertAccountFieldsRejected(
+                "INVALID_FORMAT",
+                http.put().uri("/users").headers(h -> h.setBearerAuth(member))
+                    .body(Map.of("full_name", name, "email", email)).exchange()
+            );
+            assertAccountFieldsRejected(
+                "INVALID_FORMAT",
+                http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
+                    .body(Map.of("full_name", name, "email", email, "role_id", 1)).exchange()
+            );
+        }
+    }
+
+    private void assertAccountFieldsRejected(String code, RestTestClient.ResponseSpec response) {
         response.expectStatus().isBadRequest().expectBody()
             .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
             .jsonPath("$.error.fields[0].field").isEqualTo("email")
-            .jsonPath("$.error.fields[0].code").isEqualTo("INVALID_LENGTH")
+            .jsonPath("$.error.fields[0].code").isEqualTo(code)
             .jsonPath("$.error.fields[1].field").isEqualTo("full_name")
-            .jsonPath("$.error.fields[1].code").isEqualTo("INVALID_LENGTH");
+            .jsonPath("$.error.fields[1].code").isEqualTo(code);
     }
 
     @Test
@@ -340,6 +387,24 @@ class AuthenticationIT {
             .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
             .jsonPath("$.error.fields[0].field").isEqualTo("page_size")
             .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void listUsers_offsetExceedsJpaLimit_returnsFieldError() {
+        String token = adminToken("page-offset");
+        http.get().uri("/users?page=214748366&page_size=10").headers(h -> h.setBearerAuth(token))
+            .exchange().expectStatus().isBadRequest().expectBody()
+            .jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+            .jsonPath("$.error.fields[0].field").isEqualTo("page")
+            .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void metrics_defaultConfiguration_notExposed() {
+        String token = adminToken("metrics");
+        http.get().uri("/actuator/metrics").headers(h -> h.setBearerAuth(token))
+            .exchange().expectStatus().isNotFound().expectBody()
+            .jsonPath("$.error.code").isEqualTo("NOT_FOUND");
     }
 
     @Test
@@ -499,6 +564,54 @@ class AuthenticationIT {
             .getResponseBody();
 
         assertError(error, "FORBIDDEN");
+    }
+
+    @Test
+    void register_nonStringName_returnsInvalidRequest() {
+        for (Object name : List.of(true, 123, 1.5)) {
+            http.post().uri("/auth/register")
+                .body(
+                    Map.of(
+                        "email",
+                        "wrong-type@example.test",
+                        "full_name",
+                        name,
+                        "password",
+                        "Example123",
+                        "confirm_password",
+                        "Example123"
+                    )
+                )
+                .exchange().expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error.code").isEqualTo("INVALID_REQUEST");
+        }
+    }
+
+    @Test
+    void updateUser_nonIntegerRoleId_returnsInvalidRequestAndPreservesMemberRole() {
+        String admin = adminToken("strict-admin");
+        long id = Long.parseLong(JWT.decode(memberToken("strict-member")).getSubject());
+        long adminRole = database.queryForObject(
+            "select id from role where name = 'ADMIN'",
+            Long.class
+        );
+
+        for (Object role : List.of(adminRole + 0.9, Long.toString(adminRole), "")) {
+            http.put().uri("/admin/users/{id}", id).headers(h -> h.setBearerAuth(admin))
+                .body(
+                    Map.of("email", "strict@example.test", "full_name", "Member", "role_id", role)
+                )
+                .exchange().expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error.code").isEqualTo("INVALID_REQUEST");
+        }
+
+        assertThat(
+            database.queryForObject(
+                "select name from role where id = (select role_id from users where id = ?)",
+                String.class,
+                id
+            )
+        ).isEqualTo("MEMBER");
     }
 
     @Test

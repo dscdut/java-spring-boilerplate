@@ -55,7 +55,7 @@ Creates a member account. The route is public. Send `Content-Type: application/j
 | JSON field | Rule |
 | --- | --- |
 | `full_name` | Up to 255 characters. ASCII letters, optionally separated by individual spaces, apostrophes or hyphens. |
-| `email` | A valid email in the accepted format, up to 255 characters. Each account has a unique email. |
+| `email` | A unique address up to 255 characters. No leading, trailing or consecutive dots in the local part. Domain labels contain 1–63 ASCII letters, digits or internal hyphens. The last label has 2–63 letters. |
 | `password` | 7–50 characters, including an uppercase ASCII letter and a digit. The UTF-8 encoding must fit in 72 bytes. A longer encoding produces the field error `password / INVALID_LENGTH`. |
 | `confirm_password` | Must match `password`. |
 
@@ -90,22 +90,28 @@ Verify by registering a fresh email, checking the 201 response and submitting th
 
 ## Current route reference
 
-Application endpoints return JSON under `data`, except for the empty 204 response. Protected routes accept `Authorization: Bearer <token>`. Actuator health, OpenAPI and Swagger UI keep their own response formats.
+Application endpoints return JSON under `data` except for HEAD and empty 204 responses. Protected routes accept `Authorization: Bearer <token>`. Actuator health, OpenAPI and Swagger UI keep their own response formats.
 
 | Request | Access | Success | Contents of `data` |
 | --- | --- | --- | --- |
 | `POST /auth/register` | Public | 201 | `id`, `email`, `full_name` |
 | `POST /auth/login` | Public | 200 | `token` |
 | `GET /users` | ADMIN | 200 | `total`, `items` (array of users) |
+| `HEAD /users` | ADMIN | 200 | Empty body |
 | `PUT /users` | MEMBER, own profile | 200 | Updated user |
 | `PUT /admin/users/{id}` | ADMIN | 200 | Updated user |
 | `DELETE /admin/users/{id}` | ADMIN | 204 | Empty body |
 
-A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). The maximum page size defaults to 100 and can be set with `APP_PAGINATION_MAX_PAGE_SIZE`. A larger request returns HTTP 400 with the field error `page_size / OUT_OF_RANGE`. An empty collection returns `{"data":{"total":0,"items":[]}}`.
+JSON type mismatches return 400 `INVALID_REQUEST`. Send strings for text fields
+and a JSON integer for `role_id` on `PUT /admin/users/{id}`. Quoted numbers and
+decimals are rejected before updating the account. Clients that relied on
+automatic conversions must send the declared types.
+
+A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). The maximum page size defaults to 100 and can be set with `APP_PAGINATION_MAX_PAGE_SIZE`. A larger request returns HTTP 400 with the field error `page_size / OUT_OF_RANGE`. The offset `(page - 1) * page_size` must fit the JPA limit of 2,147,483,647. A larger offset returns HTTP 400 with `page / OUT_OF_RANGE`. An empty collection returns `{"data":{"total":0,"items":[]}}`.
 
 `GET /users` returns accounts in ascending `id` order. Inserts and deletions between requests can change which accounts fall on a page.
 
-Registration and both update endpoints accept up to 255 characters in `full_name` and `email`. A longer value returns HTTP 400 with `VALIDATION_FAILED` and the field code `INVALID_LENGTH`.
+Registration and both update endpoints apply the name and email format rules above. They accept up to 255 characters in `full_name` and `email`. A longer value returns HTTP 400 with `VALIDATION_FAILED` and the field code `INVALID_LENGTH`.
 
 `PUT /users` updates the authenticated member's `full_name` and `email`. The bearer token identifies the account by its ID, including after an email change. A successful update returns the current profile under `data`. An email owned by another account returns HTTP 409 with `EMAIL_ALREADY_EXISTS`.
 
@@ -116,6 +122,10 @@ Both update endpoints return HTTP 409 with `ACCOUNT_WRITE_CONFLICT` if a competi
 `DELETE /admin/users/{id}` checks the role while holding a row lock. If promotion commits first, deletion returns 403 and the admin account is preserved. If deletion commits first, a promotion that already loaded the account returns 409. A subsequent update to the missing account returns 404.
 
 **Compatibility with earlier clients.** Clients that previously read a bare user or token now read it under `data`. In particular, the login token is at `data.token`, and the former user-list fields `total` and `data` are now `data.total` and `data.items`. Error handling uses the symbolic `error.code` in place of the former numeric `error_code`.
+
+Sign-out is client-side. Discard the token. The API has no logout endpoint
+or browser redirect. Existing tokens expire at their signed expiry time.
+HEAD responses have no JSON body, including on error.
 
 ## Errors
 

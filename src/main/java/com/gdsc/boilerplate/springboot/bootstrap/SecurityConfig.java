@@ -66,6 +66,7 @@ public class SecurityConfig {
     ) throws Exception {
         return http.cors(Customizer.withDefaults())
             .csrf(csrf -> csrf.disable())
+            .logout(logout -> logout.disable())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(requests -> {
                 requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)

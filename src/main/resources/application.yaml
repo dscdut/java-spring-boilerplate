@@ -1,4 +1,6 @@
 spring:
+  main:
+    keep-alive: true
   threads:
     virtual:
       enabled: ${VIRTUAL_THREADS_ENABLED:true}
@@ -6,6 +8,10 @@ spring:
     url: jdbc:postgresql://${POSTGRES_DB_SERVER_ADDRESS:localhost}:${POSTGRES_DB_SERVER_PORT:${POSTGRES_HOST_PORT:5432}}/${POSTGRES_DB}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PostgreSQL can include the actual email in unique constraint errors.
+        logServerErrorDetail: false
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:true}
     change-log: ${LIQUIBASE_CHANGE_LOG:classpath:db/changelog/db.changelog-master.yaml}
