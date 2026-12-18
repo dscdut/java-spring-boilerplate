@@ -12,18 +12,44 @@ See [Project Structure](#project-structure) for a domain template and a worked a
 
 ## Technologies Used
 
-- **Java (v25) & Gradle (v9.9.2)**: Modern runtime and build toolchain (`io.spring.dependency-management` v1.1.7).
-- **Spotless (v8.12.0) & Eclipse JDT (4.42)** format and check Java sources. [Java formatting](#java-formatting)
-- **Spring Boot (v4.2.0)**: Simplifies the development of Spring applications (`spring-boot-starter-webmvc`, `spring-boot-starter-test`, `spring-boot-starter-webmvc-test`).
-- **Spring Boot Actuator (v4.2.0)**: Exposes application health and monitoring endpoints.
-- **Spring Data JPA (v4.2.0 / Hibernate v7.4.15.Final)**: Provides easy integration with relational databases using Jakarta Persistence (JPA).
-- **Spring Validation (v4.2.0)**: Handles validation of Java Beans and records using Jakarta Validation.
-- **Spring Security (v7.2.0) + Auth0 Java JWT (v4.6.2)**: Secures your application with stateless JWT-based authentication.
-- **PostgreSQL JDBC Driver (v42.7.14)**: Connects the application to PostgreSQL relational databases.
-- **MapStruct (v1.6.3)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
-- **Lombok (v1.18.48)**: Reduces boilerplate code by generating getters, setters, constructors, and loggers.
-- **Swagger / Springdoc OpenAPI (v3.2.1)**: Generates OpenAPI 3 documentation and serves Swagger UI (`springdoc-openapi-starter-webmvc-ui`).
-- **Testcontainers PostgreSQL (v2.0.5), JUnit Platform (v6.1.3) & ArchUnit (v1.4.1)**: Runs automated integration and architecture tests against PostgreSQL and compiled Java packages.
+The API runs on **Java 25 LTS** and **Spring Boot 4.2.0**. It uses synchronous
+Spring MVC handlers, virtual threads and PostgreSQL 16. The account module
+shows how these components work together from request validation to persistence.
+
+### OpenJDK projects in use
+
+| Project | Mechanism | Where it applies |
+| --- | --- | --- |
+| **Loom** | [Virtual threads](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html) (JEP 444) can release their carrier thread while waiting for I/O. [JEP 491](https://inside.java/2025/03/18/the-arrival-of-java-24/) extends this behavior to blocking inside `synchronized` code. | [Spring Boot](src/main/resources/application.yaml) enables virtual threads for MVC requests by default. Set `VIRTUAL_THREADS_ENABLED=false` to use platform threads. |
+| **Leyden** | The [ahead-of-time cache](https://inside.java/2025/10/20/jdk-25-performance-improvements/) reuses class loading and linking work and supplies method profiles to the JIT compiler (JEPs 483, 514 and 515). | The [Docker build](Dockerfile) trains `app.aot` through Spring context refresh and checks cache compatibility. The container starts with `-XX:AOTCache=app.aot`. |
+| **Lilliput** | [Compact object headers](https://docs.oracle.com/en/java/javase/25/gctuning/other-considerations.html) (JEP 519) reduce HotSpot headers to 64 bits. Object alignment determines how much memory each object saves. | [Gradle](build.gradle.kts) enables `-XX:+UseCompactObjectHeaders` for `bootRun` and tests. The [Docker image](Dockerfile) uses the same layout for cache training and serving. |
+
+See [Performance architecture](docs/performance.md) for the design decisions
+and [Optimization results](docs/optimization.md) for measured startup, memory and latency changes.
+
+### Application runtime
+
+| Area | Technology | Role in this project |
+| --- | --- | --- |
+| HTTP API | Spring MVC, Jackson, Jakarta Validation | Bind JSON to request records, validate fields and serialize responses using the [API contract](docs/api-contract.md). |
+| Authentication | Spring Security, BCrypt, Auth0 Java JWT 4.6.2 | Verify passwords at login, sign access tokens and load the current role from PostgreSQL for bearer requests. |
+| Persistence | Spring Data JPA, Hibernate, HikariCP, PostgreSQL JDBC | Project account reads into DTOs, manage transactional writes and pool database connections. |
+| Schema management | Liquibase, PostgreSQL 16 | Apply [versioned migrations](src/main/resources/db/changelog/db.changelog-master.yaml) at startup. Hibernate validates the resulting schema. |
+| API documentation | springdoc-openapi 3.2.1, Swagger UI | Generate the OpenAPI document and serve [interactive API documentation](#using-swagger) when enabled. |
+| Monitoring | Spring Boot Actuator, Micrometer | Expose health by default and collect JVM, HTTP and connection pool metrics for [profiling](docs/benchmark.md). |
+
+### Build, testing and deployment
+
+| Area | Technology | Role in this project |
+| --- | --- | --- |
+| Build | Gradle Wrapper 9.9.2, Kotlin DSL | Select the Java 25 toolchain, run checks and package the executable Spring Boot JAR. |
+| Code generation | MapStruct 1.6.3, Lombok | Generate account response mappers, constructors, accessors and loggers at compile time. |
+| Testing | JUnit Jupiter, AssertJ, Mockito, Testcontainers, ArchUnit | Run [automated tests](docs/testing.md) for domain rules, HTTP behavior, concurrent PostgreSQL writes and package boundaries. |
+| Code quality and CI | Spotless 8.12.0, Eclipse JDT 4.42, GitHub Actions | Enforce [Java formatting](#java-formatting), compile sources, run tests and build the JAR in [CI](.github/workflows/ci.yml). |
+| Containers | Docker, Eclipse Temurin 25, Docker Compose | Package the API in a Java 25 runtime image and run it alongside PostgreSQL with [Compose](docker-compose.yml). |
+
+The [Gradle build](build.gradle.kts) declares direct dependencies
+and uses Spring Boot's dependency management for version alignment.
 
 ## Project Structure
 
