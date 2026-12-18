@@ -1,288 +1,167 @@
-# JVM startup and profiling
+# Performance Architecture
 
-See [the Java 25 LTS optimization results](optimization.md) for the measured
-changes, their costs and the baseline commit.
+> **Summary:** This service uses synchronous Spring MVC, Spring Security, and JPA on Java 25. Its core design principle is **controlling when a request holds scarce resources** (database connections and CPU):
+> - **Registration (`POST /auth/register`):** Computes the CPU-heavy BCrypt hash *before* borrowing a database connection.
+> - **Login (`POST /auth/login`):** Reads credentials and *immediately releases* the connection before verifying the password.
+> - **Authenticated reads (`GET /users`):** Runs a fresh role lookup per request so role changes and account deletions take effect immediately.
 
-## Run a local comparison
+See measured results in [Optimization report](optimization.md) and reproduction steps in [Benchmarking guide](benchmark.md).
 
-Use a local Docker daemon, Python 3.9+ with its standard library, and JDK 25
-for the optional JFR commands. Run from the project root.
+---
 
-```sh
-docker build -t boilerplate:bench .
-python3 scripts/benchmark.py boilerplate:bench
-jfr summary build/benchmark.jfr
-jfr view hot-methods build/benchmark.jfr
-jfr print --events jdk.VirtualThreadPinned build/benchmark.jfr
+## 1. Request execution and capacity fundamentals
+
+Below are the execution paths for the three main routes. Brackets `[...]` mark database operations. Note that the bearer authentication filter and the controller can check out separate connections.
+
+```text
+POST /auth/register   validate → BCrypt hash → [member role + insert] → response
+POST /auth/login      validate → [credentials] → BCrypt verify → sign JWT
+GET  /users           verify JWT → [current role] → authorize → [page + optional count] → JSON
 ```
 
-The script starts a disposable PostgreSQL 16 container. It publishes the
-application on a random loopback port, creates a synthetic administrator,
-and removes its containers and anonymous volumes on exit. It never reads
-the project's `.env` or connects to the Compose database.
+### Latency, throughput, and percentiles ($p50, p95, p99$)
 
-The first start applies migrations. The script then compares three fresh JVMs
-per mode against the same initialized database. Both modes use the same
-extracted JAR, compact headers and JRE. The baseline uses default JVM class
-sharing. The other runs require the application AOT cache with
-`-XX:AOTMode=on` so an incompatible cache fails the check. The median of
-Micrometer's `application.ready.time` is in seconds and excludes Docker startup.
+- **End-to-end latency** is the total time from request arrival to response completion. It includes CPU execution time plus wait time (OS scheduling, network I/O, database locks, and connection pool queues).
+- **Throughput** is completed requests per second (`requests/s`). The busiest resource caps maximum sustainable throughput. Near saturation, queueing time spikes even when the work per request stays constant. That is why a faster SQL query barely changes login latency when BCrypt verification consumes most of the CPU.
+- **What $p50$, $p95$, and $p99$ mean (Nearest-Rank formula):** Averages (means) hide rare spikes behind thousands of fast requests. To measure tail latency accurately, sort $N$ latency samples in ascending order ($t_1 \le t_2 \le \dots \le t_N$) and compute the rank for percentile $k$:
+  $$\text{rank}(p_k) = \left\lceil \frac{k}{100} \times N \right\rceil$$
+  - **$p50$ (Median):** 50% of requests finish at or below this latency. Shows typical user experience.
+  - **$p95$:** 95% of requests finish at or below this latency.
+  - **$p99$:** 99% of requests finish at or below this latency. For $N = 1,000$ samples, $p99$ is observation $\lceil 0.99 \times 1000 \rceil = 990$ (the 11th slowest request).
+  - **Role of $p99$:** Detects rare stalls caused by GC pauses, lock contention, or CPU throttling. **Do not sum stage $p99$ values** to estimate total $p99$ because different requests can hit delays at different stages. Instead, correlate individual slow requests with database waits, CPU load, and JVM pauses over the same time window.
 
-A separate cached run records JFR with the profile settings. Four clients run
-10 warm-up requests followed by 100 measured requests per endpoint, in order
-of registration, login and listing. The client reports throughput and
-nearest-rank p50, p95 and p99 latencies including loopback HTTP. An HTTP error
-fails the run. The last two latency samples strongly affect p99 in a run
-this small. Repeat on comparable hardware before drawing conclusions.
+### Virtual threads (Project Loom) and blocking I/O
 
-The recording overwrites `build/benchmark.jfr`. Keep recordings private because
-they may contain environment and system properties. Running Gradle clean
-deletes the recording.
+[Spring Boot](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads) enables virtual request threads via `spring.threads.virtual.enabled`. [application.yaml](../src/main/resources/application.yaml) sets `VIRTUAL_THREADS_ENABLED` to `true` by default and sets `spring.main.keep-alive=true` (required because virtual threads are daemon threads and would let the JVM exit).
 
-### Compare two revisions
+How [Project Loom](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html) behaves on this stack:
+- The JVM schedules lightweight **virtual threads** onto OS platform threads called **carriers**.
+- **During blocking I/O (such as a JDBC socket read):** The virtual thread unmounts and frees its carrier thread for another request. However, the suspended request **still owns its JDBC connection** until the application closes or commits it.
+- **During CPU-bound work (such as BCrypt):** The virtual thread stays mounted on its carrier thread for the entire calculation.
+- **Capacity takeaway:** Virtual threads prevent thread exhaustion during I/O waits, but they **cannot increase CPU capacity** or the number of concurrent queries PostgreSQL can execute.
 
-From the repository root, build the original revision in a temporary directory.
-The current working tree stays untouched.
+Each transaction stays bound to its calling thread to preserve Spring's thread-local transaction context. HikariCP bounds active database connections (using the library default pool size). Under traffic spikes, excess requests queue in memory, increasing live heap usage.
 
-```sh
-original=$(mktemp -d)
-git archive 3e1eebd | tar -x -C "$original"
-docker build -t boilerplate:before "$original"
-docker build -t boilerplate:after .
-python3 scripts/benchmark.py boilerplate:after boilerplate:before
-```
+### Transaction boundaries and Little's Law
 
-With two images, the script uses each image's own entrypoint and requires
-the AOT cache on the new image via `-XX:AOTMode=on`. Supply compatible
-images with the same schema, credentials and HTTP contract. It takes three
-startup samples and three separate profiled runs per image. It alternates
-the order within pairs and removes the benchmark users between runs.
-The administrator remains in the disposable database. A failed HTTP request
-stops the run. Each profile includes startup, warm-up and the measured requests.
+Apply [Little's law](https://www.columbia.edu/~ww2040/4615S15/LittlesLawNotes012715.pdf) to the window between borrowing a HikariCP connection and returning it:
 
-```sh
-for file in build/before-*.jfr build/after-*.jfr; do
-    echo "$file"
-    jfr summary "$file" | grep -E 'VirtualThreadPinned|GarbageCollection|GCPhasePause '
-    jfr view gc-pauses "$file"
-done
-```
+$$L = \lambda \times W$$
 
-Compare medians across the three runs for each metric. The script reports
-`VmHWM` in KiB for the JVM process and HikariCP acquisition times in seconds.
-JFR output files are overwritten on the next run and may contain credentials.
+- $L$: Average number of occupied database connections.
+- $\lambda$: Completed checkouts per second (`checkouts/s`).
+- $W$: Mean connection **hold time** in seconds.
 
-### Repeat with a longer warm-up
+**Example (one connection checkout per request):**
+- At $\lambda = 100\text{ req/s}$ and $W = 50\text{ ms} = 0.05\text{ s}$, the service occupies $L = 100 \times 0.05 = \mathbf{5}$ connections on average.
+- Cutting hold time to $W = 5\text{ ms} = 0.005\text{ s}$ drops occupancy to $L = 100 \times 0.005 = \mathbf{0.5}$ connections.
+*(Pool sizing must also include headroom for traffic bursts and stay within PostgreSQL's total connection budget across all replicas).*
 
-Use the same two images and run the following command after the short test.
+Distinguish two HikariCP metrics:
+1. **Acquisition time:** How long a request waits in the queue to borrow a connection.
+2. **Hold time:** How long the request keeps that connection checked out.
 
-```sh
-python3 scripts/benchmark.py boilerplate:after boilerplate:before --warm
-```
+If acquisition time rises, inspect transaction boundaries, slow SQL, and row locks **before** raising the pool size. A larger pool often just moves the bottleneck queue from the application into PostgreSQL.
 
-This skips the standalone startup measurements. Each profiled JVM serves
-100 warm-up and 200 measured requests for registration, then the same
-counts for login. The list endpoint receives 1,000 warm-up and 2,000
-measured requests. Four clients run concurrently. Files use the
-`build/warm-before-*.jfr` and `build/warm-after-*.jfr` patterns. Each
-recording includes the full JVM lifetime. Compare HTTP percentiles within
-one test mode because the longer test creates more accounts.
+---
 
-To compare against a previously built image, pass its tag as the second
-image argument. The intermediate P0–P3 image in the [report](optimization.md)
-was built from an uncommitted working tree. Rebuilding `3e1eebd` provides
-the original baseline only.
+## 2. Request-path design decisions
 
-### JIT compiler threads
+### Registration (`POST /auth/register`)
+- **Hash outside the transaction:** [RegistrationService][registration] computes the [BCrypt hash][bcrypt] before entering `TransactionTemplate.execute`. The database transaction only loads the seeded `MEMBER` role and inserts the new row. This keeps CPU-bound password hashing from inflating connection hold time.
+- **Let PostgreSQL arbitrate uniqueness:** Checking email existence with a separate `SELECT` adds a network round trip and still leaves a race window before `INSERT`. Instead, PostgreSQL enforces [`uk_users_email`][schema] on insert. [UserWriter][writer] flushes the insert and maps the constraint violation into an exception that [AccountErrorHandler][errors] turns into HTTP `409`.
+- **Trade-off:** Duplicate registration attempts still pay the CPU cost of hashing the password.
 
-Compose forwards `APP_JVM_OPTIONS` to the backend as `JDK_JAVA_OPTIONS`.
-The [example environment](../.env.example) sets four compiler threads,
-a threshold multiplier of 3.0 and a 192 MiB initial heap. Clear `APP_JVM_OPTIONS` to restore HotSpot
-defaults. Retest with the CPU quota used in deployment.
-Only set JVM options from trusted configuration. The benchmark uses
-standalone Docker containers and ignores Compose configuration.
+### Login and bearer authentication (`POST /auth/login` & filter)
+- **Minimal column projection:** [AccountUserDetailsService][details] queries by email using a [constructor projection][queries] (`LoginCredentials`) that fetches only `id`, `passwordHash`, and `roleName`. Hibernate builds the object directly without loading full `User` or `Role` entities. Using the immutable account `id` as the principal lets [LoginService][login] sign the JWT without a second query.
+- **Protect BCrypt work factor:** [BCrypt](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html) intentionally makes password checks slow to resist brute-force attacks. The design removes database work around the check without weakening the encoder cost. Because BCrypt dominates CPU time, **CPU milliseconds per successful login** is the key metric here.
+- **Verifier reuse and fresh role checks:** [JwtTokens][tokens] builds the HMAC signer and verifier once at startup (changing signing config requires a restart). On every protected request, [JwtAuthFilter][filter] reads the user's current role by ID before authorization. This costs one extra single-row lookup, prevents stale role caches, and immediately rejects tokens for deleted accounts.
 
-To reproduce the four-thread trial on the revised build, use a derived
-image with the same JRE, JAR and cache. The first comparison uses short
-runs. The second exercises both configurations after more warm-up.
+### Listing accounts and JSON serialization (`GET /users`)
+- **Read-only projection:** [AccountListService][list] opens a read-only transaction and runs a [JPQL query][queries] that joins `role` and constructs an `AccountView` per row. This avoids managed Hibernate entities and N+1 role queries. Note that [Spring Data projections](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html) still allocate result objects on the heap before the [controller][controller] maps them to response DTOs.
+- **No lazy loading in web layer:** With `spring.jpa.open-in-view=false`, the service must load every field needed for JSON serialization before returning.
+- **Deterministic pagination and limits:** The response includes an exact `total`, so Spring Data runs a `COUNT` query when needed. Sorting by unique `id` keeps page order deterministic on a static dataset. [Pagination][pagination] caps `page_size` at `100` by default and rejects offsets past the JPA integer limit, bounding memory per request. *Note:* PostgreSQL still scans [skipped rows](https://www.postgresql.org/docs/16/queries-limit.html) on deep offsets, and concurrent writes can shift page boundaries.
 
-```sh
-docker build -t boilerplate:jit4 - <<'DOCKERFILE'
-FROM boilerplate:after
-ENV JDK_JAVA_OPTIONS="-XX:CICompilerCount=4"
-DOCKERFILE
-python3 scripts/benchmark.py boilerplate:jit4 boilerplate:after
-python3 scripts/benchmark.py boilerplate:jit4 boilerplate:after --warm
-```
+### Concurrent updates and deletion
+- **Dirty-field optimistic locking for updates:** [User][user] combines `@DynamicUpdate` with Hibernate's [dirty-field optimistic locking](https://docs.hibernate.org/orm/7.4/userguide/html_single/). Updates write only changed columns and verify their previous values in the SQL `WHERE` clause (excluding the [audit timestamp][audit], which changes on every write).
+  - Concurrent updates to **different fields** (such as `full_name` and `role_id`) both commit.
+  - Concurrent updates to the **same field** trigger a conflict rollback (`409`).
+  - After flushing, [UserWriter][writer] refreshes the row intentionally so the response includes any concurrent edit to another field.
+- **Pessimistic write lock for deletion:** [AccountAdminService][admin] takes a pessimistic write lock before checking whether the target account is an admin. This serializes deletion against role promotion and may block concurrent writers. [ProfileConcurrencyIT][concurrency] verifies both commit orders.
 
-### Login latency and CPU cost
+---
 
-To isolate the [HotSpot compilation threshold](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#advanced-jit-compiler-options-for-java),
-keep the compiler count at four on both images. Use the same application
-layers and AOT cache. The threshold multiplier delays compilation of less
-frequently executed methods. A higher value can slow code that takes longer
-to reach optimized machine code.
+## 3. JVM lifecycle and memory tuning (Java 25)
 
-```sh
-docker build -t boilerplate:login2 - <<'DOCKERFILE'
-FROM boilerplate:after
-ENV JDK_JAVA_OPTIONS="-XX:CICompilerCount=4 -XX:CompileThresholdScaling=2.0"
-DOCKERFILE
-python3 scripts/benchmark.py boilerplate:login2 boilerplate:jit4 --warm
-python3 scripts/benchmark.py boilerplate:login2 boilerplate:jit4 --login-only
-```
+### Startup and warm-up (Project Leyden AOT cache)
+- The [Dockerfile](../Dockerfile) extracts the executable JAR and trains a [Project Leyden AOT cache](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html) on the runtime JRE. HotSpot reuses class loading, linking, and Java 25 [method profiles](https://inside.java/2025/10/20/jdk-25-performance-improvements/) to guide JIT compilation, while continuing to optimize hot code during live traffic.
+- **Training boundary:** Training stops right after Spring context refresh with networking disabled. It skips Liquibase migrations, schema validation, and JDBC metadata discovery. Live SQL, HTTP paths, and BCrypt still require runtime warm-up, and database migrations still affect startup readiness.
+- **Build checks and fallback:** Training, dry-run validation (`-XX:AOTMode=on --dry-run`), and serving share the same extracted classpath, compact headers, and `jdk.jfr` module. The entrypoint falls back to normal startup if the cache is incompatible. Rebuild the cache whenever the app, JRE, or target architecture changes.
 
-For the 5× sensitivity test, change the multiplier to `5.0`, use a distinct
-image tag, and repeat the `--warm` comparison against `boilerplate:jit4`.
+### JIT compilation and CPU contention
+JIT compiler threads share the container CPU quota with request threads (BCrypt) and GC workers. The [Compose example](../.env.example) limits compiler concurrency and delays initial compilation using these [HotSpot options](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#advanced-jit-compiler-options-for-java):
 
-The first run keeps the existing registration, login and list workload.
-The second skips startup timing and measures successful logins for the
-same administrator. Each JVM receives 100 warm-up and 1,000 measured
-logins from four clients. The driver checks that each response contains
-a token. JFR files use the `build/login-before-*.jfr` and
-`build/login-after-*.jfr` patterns.
-
-The driver reads Micrometer's `process.cpu.time` counter immediately
-before and after the measured requests. The difference in nanoseconds
-divided by the number of logins and by 1,000,000 gives CPU milliseconds
-per login. It includes JVM background work such as JIT and GC. PostgreSQL
-and client CPU are excluded. JFR's mean JVM CPU utilization covers the
-entire recording, including startup. Compare both metrics with throughput.
-
-### GC pauses and concurrent requests
-
-Build `boilerplate:after` and `boilerplate:login2` as above. The latter
-runs G1 with the four-thread JIT profile and a 2× compilation threshold.
-Use this exact image as the baseline. All variants share the application,
-JRE and Leyden cache. Each row in the report uses a fresh baseline.
-
-```sh
-docker build -t boilerplate:g1min - <<'DOCKERFILE'
-FROM boilerplate:login2
-ENV JDK_JAVA_OPTIONS="-XX:CICompilerCount=4 -XX:CompileThresholdScaling=2.0 -Xms256m"
-DOCKERFILE
-python3 scripts/benchmark.py boilerplate:g1min boilerplate:login2 --mixed
-java scripts/GcOverlap.java build/mixed-before-*.jfr build/mixed-after-*.jfr
-```
-
-To reproduce the other trials, change the additional JVM flags in the
-derived image, give it a distinct tag and replace `boilerplate:g1min`
-in the command. Save the JFR and CSV files before repeating a mode.
-
-| Candidate | Extra flags after the JIT options | Mode |
+| Option | Design decision | Trade-off |
 | --- | --- | --- |
-| Generational Shenandoah | `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational` | `--warm` |
-| One concurrent GC worker | `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational -Xmx256m -XX:ConcGCThreads=1` | `--mixed` |
-| Generational Shenandoah, capped heap | `-XX:+UseShenandoahGC -XX:ShenandoahGCMode=generational -Xmx256m` | `--mixed`, `--warm` |
+| `-XX:CICompilerCount=4` | Caps concurrent compiler threads at 4 on the measured 16-thread host (down from default 12). | A busy compile queue can delay peak optimization for some methods. |
+| `-XX:CompileThresholdScaling=3.0` | Triples invocation thresholds so infrequently called methods stay longer in early execution tiers. | A method that becomes hot later takes longer to reach full optimization. |
 
-The `--mixed` driver submits shuffled groups of one registration, five
-logins and ten authenticated list requests to a shared pool of four clients.
-It uses seed 42 for each phase, 20 warm-up groups and 200 measured groups.
-Each registration has a unique email. All logins use the same administrator.
-Each route's throughput is its request count divided by the elapsed time
-for the whole mix. The route latencies measure HTTP service time from the
-client. The `--warm` mode runs the routes in separate phases.
+[Earlier compiler trials](optimization.md#2-earlier-jit-tuning-and-login-cpu-measurements) showed why login metrics alone are misleading: a `5×` threshold improved login $p99$ but cut registration and list throughput by `13.9%` in phased runs. The Compose example pairs `3×` with a `192 MiB` initial heap (changed together in mixed-load tests, so individual flag effects are not isolated).
 
-The CSV next to each mixed JFR file contains only the start time and elapsed
-nanoseconds of each measured login. Run the driver on the Docker host so
-the client and JVM share a clock. The Java 25 helper compares the ten
-slowest logins and the p99 observation with top-level `jdk.GCPhasePause` intervals.
-For 1,000 samples, nearest-rank p99 is the eleventh slowest.
-An overlap indicates that a pause occurred during the HTTP request. It
-does not attribute the entire delay to GC. Use `jfr view gc-pauses` for
-the full pause distribution. Each run overwrites files for the same mode.
+### Object layout, heap, and Peak RSS
 
-### Peak RSS and login percentiles
+- **Compact object headers ([Project Lilliput](https://docs.oracle.com/en/java/javase/25/gctuning/other-considerations.html)):** `-XX:+UseCompactObjectHeaders` shrinks HotSpot object headers to 64 bits. This lowers allocation bytes for small DTOs, though alignment padding can absorb the saving on some shapes ([isolated layout checks](optimization.md#4-isolated-feature-checks)).
+- **G1 GC and `-Xms192m`:** The measured JVM defaults to [G1 GC](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-first-g1-garbage-collector1.html), which divides the heap into regions and evacuates live objects during brief stop-the-world pauses while marking concurrently.
+  - The Compose example sets initial/minimum heap to `-Xms192m` and lets HotSpot manage max heap, collector choice, and worker counts.
+  - Why alternatives lost: `256 MiB` retained higher resident memory, and `160 MiB` saved more memory but increased login $p95$. **Generational Shenandoah** cut GC pauses sharply, but increased mixed-load login $p99$ and resident memory ([GC comparison](optimization.md#11-g1-vs-generational-shenandoah)).
+- **Peak RSS vs. Java heap:** Never size a container memory limit to the Java heap alone. Total process resident memory (**Peak RSS**) includes off-heap regions:
+  $$\text{Peak RSS} \approx \text{Java Heap} + \text{Metaspace} + \text{JIT Code Cache} + \text{Thread Stacks} + \text{Native Memory}$$
 
-Use the previous 256 MiB image (`boilerplate:g1min`) as the control. Build
-both candidates from the same application layers. Keep each run's files in
-a separate directory so the next comparison preserves the recordings.
+---
 
-```sh
-docker build -t boilerplate:rss160 - <<'DOCKERFILE'
-FROM boilerplate:login2
-ENV JDK_JAVA_OPTIONS="-XX:CICompilerCount=4 -XX:CompileThresholdScaling=2.0 -Xms160m"
-DOCKERFILE
-docker build -t boilerplate:rss192jit3 - <<'DOCKERFILE'
-FROM boilerplate:login2
-ENV JDK_JAVA_OPTIONS="-XX:CICompilerCount=4 -XX:CompileThresholdScaling=3.0 -Xms192m"
-DOCKERFILE
-driver="$PWD/scripts/benchmark.py"
-results=$(mktemp -d)
-for image in rss160 rss192jit3; do
-    mkdir "$results/$image"
-    (cd "$results/$image" && python3 "$driver" "boilerplate:$image" boilerplate:g1min --mixed)
-done
-sed 's/\[first, second, second, first, first, second\]/[second, first, first, second, second, first]/' \
-    "$driver" > "$results/reverse.py"
-(cd "$results" && python3 reverse.py boilerplate:rss192jit3 boilerplate:g1min --mixed)
-java scripts/GcOverlap.java "$results"/*/build/*.jfr "$results"/build/*.jfr
-```
+## 4. Where each setting applies
 
-The second 192 MiB run reverses the order within each pair while keeping the
-same control and candidate labels. For each image, take the median of six
-per-JVM results. Divide `VmHWM` by 1,024 for MiB. Sort each login CSV by
-elapsed nanoseconds and use observations 950 and 990 (one-based) for p95
-and p99. Compare the highest per-run p99 as well as the median.
+Assuming no external overrides, each launch mode enables these defaults:
 
-## Java 25 runtime choices
+| Launch path | Compact headers | AOT cache (`app.aot`) | JIT and heap profile |
+| --- | --- | --- | --- |
+| [Gradle](../build.gradle.kts) (`test`, `bootRun`) | Enabled | None | JVM defaults |
+| Standalone `java -jar` | JVM default | None | JVM defaults |
+| [Docker image](../Dockerfile) | Enabled | Enabled | JVM defaults |
+| [Compose](../docker-compose.yml) + `.env.example` | Enabled | Enabled | `CICompilerCount=4`, `CompileThresholdScaling=3.0`, `-Xms192m` |
 
-**Lilliput.** Gradle tests, `bootRun` and the Docker image opt in to
-[compact object headers](https://inside.java/2025/10/20/jdk-25-performance-improvements/)
-on HotSpot. Object alignment matters. For example, a local Temurin 25 run
-measured shallow sizes of 32 and 24 bytes for `UserInfoResponse` with the
-flag off and on respectively. `AccountView` stayed at 32 bytes. These sizes
-exclude referenced objects. Compare heap use under your workload before
-changing memory limits.
+Compose passes `APP_JVM_OPTIONS` to the backend as `JDK_JAVA_OPTIONS`. Clearing `APP_JVM_OPTIONS` removes the three example flags while keeping compact headers and the AOT cache. Virtual threads come from Spring configuration (`application.yaml`) and apply independently.
 
-**Loom.** Spring Boot handles HTTP requests on virtual threads. Its
-[keep-alive setting](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads)
-keeps the process alive even when only daemon threads remain. The HTTP
-integration test checks the actual handler thread against the configured
-setting. To repeat it with platform threads, run
-`VIRTUAL_THREADS_ENABLED=false ./gradlew test --rerun-tasks --tests '*SecurityPolicyIT.publicRead*'`.
-Inspect the JFR events above for time spent waiting on class initialization.
-The application builds a [thread-safe verifier](https://www.javadoc.io/static/com.auth0/java-jwt/4.6.2/com/auth0/jwt/JWTVerifier.html)
-once at startup. Every request still verifies its own JWT and reads the
-current role. Restart to apply signing settings. BCrypt remains CPU-bound.
+---
 
-Keep transactional JPA operations on the request thread. The application uses
-Java 25 LTS production features and standard records throughout.
+## 5. How to evaluate performance changes
 
-## Leyden in the container
+| Symptom | Evidence to compare | Interpretation |
+| --- | --- | --- |
+| **Slow readiness** | AOT activation log, Spring startup time, migration duration | AOT cache cannot eliminate Liquibase or database startup checks. |
+| **Slow login at high CPU** | CPU ms/login, BCrypt JFR samples, JIT activity, CPU throttling | More virtual threads increase CPU contention without speeding up BCrypt. |
+| **Requests waiting for DB** | `hikaricp.connections.pending`, `acquire`, transaction duration, DB locks | Separate connection demand from connection hold time before enlarging the pool. |
+| **High Peak RSS** | Heap used/committed, process `VmHWM`, container memory limit | Check whether growth comes from retained heap or native memory before changing heap flags. |
+| **High $p99$ with GC pauses** | GC pause timestamps vs. HTTP request intervals from the same run | A startup pause cannot explain a later login. Timestamp overlap alone does not prove causality. |
 
-The [Dockerfile](../Dockerfile) follows the [Spring Boot cache training procedure](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html).
-Training runs on the runtime JRE without network access. The temporary
-credentials, disabled Liquibase and offline Hibernate settings apply only to
-the training process. The JVM learns classes and method profiles through
-context refresh. This training excludes live SQL and HTTP requests. The build
-executes a strict JVM dry run against the generated cache so class-path or
-module mismatches fail the build. Runtime deployments still require the database, a real
-JWT key and normal migration and schema checks.
+Automated guardrails protect these decisions across refactors. [AccountPersistenceIT][persistence] verifies out-of-transaction hashing, single-connection registration, and projection-only reads. [SecurityPolicyIT][policy] verifies the virtual thread setting. Always re-measure latency and capacity under your target CPU quota, memory limit, dataset size, and traffic mix.
 
-Training and serving use the same `-XX:+UseCompactObjectHeaders` and
-`--add-modules=jdk.jfr` flags. Including JFR in both module graphs lets you
-start a recording without invalidating the cache. Rebuild the cache whenever
-the application, class path, JRE or target platform changes. The cache adds
-an image layer and training time. See the [JDK 25 AOT options](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#ahead-of-time-cache).
-
-If the runtime cannot use a cache, the normal JVM auto mode allows fallback.
-Check startup logs with `JAVA_TOOL_OPTIONS=-Xlog:aot=info`. For a manual
-baseline override the Docker entrypoint with `java` and pass
-`--add-modules=jdk.jfr -XX:+UseCompactObjectHeaders -jar spring-boot-boilerplate.jar`.
-
-## Inspect the connection pool
-
-Only health is exposed by default. For a trusted environment set
-`MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,metrics` in the backend
-process. The benchmark supplies this setting automatically. Keep network
-access restricted. Both the list at `/actuator/metrics` and each named
-metric require an ADMIN bearer token.
-
-[Spring Boot's Micrometer integration](https://docs.spring.io/spring-boot/reference/actuator/metrics.html)
-reports active, idle, pending and maximum connections, acquisition times
-and timeout counts. The script prints end-of-run snapshots. Sample during
-load to catch short queues. Compare `hikaricp.connections.pending`,
-`hikaricp.connections.acquire`, `hikaricp.connections.timeout` and
-`http.server.requests` before changing the pool size. Virtual threads allow
-more waiting callers while CPU and database connections remain finite.
+[registration]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java
+[bcrypt]: ../src/main/java/com/gdsc/boilerplate/springboot/bootstrap/PasswordEncoderConfig.java
+[schema]: ../src/main/resources/db/changelog/sql/002-create-users-table.sql
+[writer]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java
+[errors]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/error/AccountErrorHandler.java
+[details]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/login/AccountUserDetailsService.java
+[queries]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java
+[login]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/LoginService.java
+[tokens]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/token/JwtTokens.java
+[filter]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/bearer/JwtAuthFilter.java
+[list]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/AccountListService.java
+[controller]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/admin/AccountListController.java
+[pagination]: ../src/main/java/com/gdsc/boilerplate/springboot/shared/http/Pagination.java
+[user]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java
+[audit]: ../src/main/java/com/gdsc/boilerplate/springboot/shared/persistence/BaseEntity.java
+[admin]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/AccountAdminService.java
+[concurrency]: ../src/test/java/com/gdsc/boilerplate/springboot/integration/ProfileConcurrencyIT.java
+[persistence]: ../src/test/java/com/gdsc/boilerplate/springboot/integration/AccountPersistenceIT.java
+[policy]: ../src/test/java/com/gdsc/boilerplate/springboot/integration/SecurityPolicyIT.java

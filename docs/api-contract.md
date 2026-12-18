@@ -1,29 +1,35 @@
-# HTTP API contract guide and template
+# HTTP API Contract Guide and Template
 
-Use this guide when adding an endpoint or changing behavior that a client depends on. A contract should let a client developer construct a valid request, recognize success and decide what to do after a failure.
+> **Summary:** Use this guide when you add an endpoint or change behavior that a client relies on. An **API contract** defines the exact HTTP request and response rules between the server and client. It lets a client developer integrate without reading Java source code.
 
-## Write an endpoint contract
+---
 
-1. Identify the caller and the action. Give the HTTP method and exact path, the required authority, and any ownership or feature-flag restrictions.
-2. Describe inputs using their names on the wire. Distinguish path parameters, query parameters, headers and JSON fields. Record types, required values, defaults, units and bounds wherever they affect the request.
-3. Show a realistic request and the corresponding success response. Include the status, meaningful headers and exact JSON shape. For HTTP 204, specify an empty body.
-4. List the failures a client can act on. Pair each condition with its HTTP status, stable error code and recovery action. For writes, explain what may already have happened if the response is lost and whether repeating the request can duplicate the action.
-5. Verify the examples against the HTTP endpoint. Check the generated schema at `/v3/api-docs` with Swagger enabled. When a change renames a field, tightens validation or changes a response shape, document the impact on existing callers. [Testing guide](testing.md)
+## 1. Role of an API contract and how to write one
 
-## Copyable endpoint template
+An API contract prevents breaking changes between the backend and frontend or mobile clients. When you add or update an endpoint, document these five parts:
 
-Copy this block into your feature's API documentation. Replace the placeholders and omit rows or sections that do not apply.
+1. **Identify the caller and the action.** State the HTTP method, exact path, required authority (`Public`, `MEMBER`, or `ADMIN`), ownership rules, and any feature flags.
+2. **Describe inputs by their exact wire names.** Separate path parameters, query parameters, headers, and JSON body fields. List each type, required flag, default value, unit, and valid range.
+3. **Show a realistic request and success response.** Include the HTTP status code, important headers, and exact JSON shape. If the response is HTTP `204 No Content`, specify an empty body.
+4. **List actionable failures and retry behavior.** Pair each failure with its HTTP status, stable `error.code`, and client recovery step. For write endpoints (`POST`, `PUT`, `DELETE`), explain what server state may exist if the response times out, and whether retrying can duplicate data.
+5. **Verify examples against the live endpoint.** Check the generated OpenAPI schema at `/v3/api-docs` when Swagger is enabled. If a change renames a field, tightens validation, or alters a response shape, document the impact on existing callers. See [Testing guide](testing.md).
+
+---
+
+## 2. Copyable endpoint template
+
+Copy this block into your feature documentation. Replace each `<placeholder>` and remove sections that do not apply.
 
 ````markdown
 ### <METHOD> <path> — <client action>
 
-<What the caller can accomplish and what changes on the server.>
+<What the caller accomplishes and what server state changes.>
 
 **Access** — <Public or bearer token, required authority, ownership, feature flag>
 
 | Input | Location | Type | Required | Rules or default |
 | --- | --- | --- | --- | --- |
-| <wire name> | <path, query, header or JSON body> | <type> | <yes/no> | <constraint, unit or default> |
+| `<wire name>` | <path, query, header, or JSON body> | <type> | <yes/no> | <constraint, unit, or default> |
 
 **Request**
 ```http
@@ -33,31 +39,33 @@ Copy this block into your feature's API documentation. Replace the placeholders 
 <example body, if any>
 ```
 
-**Success** — <HTTP status, relevant headers, response fields and optionality>
+**Success** — <HTTP status, relevant headers, response fields, and optionality>
 ```json
-<example JSON, or replace this block with “Empty body” for HTTP 204>
+<example JSON, or replace this block with "Empty body" for HTTP 204>
 ```
 
-| Failure condition | HTTP status | error.code | Client action |
+| Failure condition | HTTP status | `error.code` | Client action |
 | --- | --- | --- | --- |
-| <condition> | <status> | <code> | <how to recover> |
+| <condition> | <status> | `<code>` | <how to recover> |
 
-**Repeat requests** — <side effects, duplicate handling and recovery after a timeout>
-**Verification** — <test or reproducible request that checks this contract>
+**Repeat requests** — <side effects, duplicate handling, and timeout recovery>
+**Verification** — <test name or reproducible request that verifies this contract>
 ````
 
-## Worked example — register a member
+---
 
-### POST /auth/register
+## 3. Worked example — Register a member
 
-Creates a member account. The route is public. Send `Content-Type: application/json` with these four required string fields.
+### `POST /auth/register`
 
-| JSON field | Rule |
+Creates a new `MEMBER` account. This route is public. Send `Content-Type: application/json` with these four required string fields.
+
+| JSON field | Validation rule |
 | --- | --- |
-| `full_name` | Up to 255 characters. ASCII letters, optionally separated by individual spaces, apostrophes or hyphens. |
-| `email` | A unique address up to 255 characters. No leading, trailing or consecutive dots in the local part. Domain labels contain 1–63 ASCII letters, digits or internal hyphens. The last label has 2–63 letters. |
-| `password` | 7–50 characters, including an uppercase ASCII letter and a digit. The UTF-8 encoding must fit in 72 bytes. A longer encoding produces the field error `password / INVALID_LENGTH`. |
-| `confirm_password` | Must match `password`. |
+| `full_name` | Maximum 255 characters. ASCII letters only, optionally separated by single spaces, apostrophes (`'`), or hyphens (`-`). |
+| `email` | Unique address, maximum 255 characters. The local part cannot have leading, trailing, or consecutive dots. Domain labels contain 1–63 ASCII letters, digits, or internal hyphens. The final label has 2–63 letters. |
+| `password` | 7–50 characters, including at least one uppercase ASCII letter and one digit. **Byte limit:** The UTF-8 encoding must fit within 72 bytes because BCrypt processes at most 72 bytes. A longer encoding returns the field error `password / INVALID_LENGTH`. |
+| `confirm_password` | Must match `password` exactly. |
 
 **Request**
 
@@ -68,76 +76,84 @@ Content-Type: application/json
 {"full_name":"Jane Doe","email":"jane@example.test","password":"Example123","confirm_password":"Example123"}
 ```
 
-**Success** — HTTP 201 with the assigned numeric ID, email and full name. To obtain a token, call `POST /auth/login`.
+**Success** — Returns HTTP `201 Created` with the assigned numeric `id`, `email`, and `full_name`. Registration does not issue a token. To get a bearer token, call `POST /auth/login`.
 
 ```json
 {"data":{"id":42,"email":"jane@example.test","full_name":"Jane Doe"}}
 ```
 
-| Failure condition | Status | error.code | Client action |
+| Failure condition | Status | `error.code` | Client action |
 | --- | --- | --- | --- |
-| The request body contains malformed JSON | 400 | `INVALID_REQUEST` | Correct the JSON and resubmit. |
-| A field fails validation | 400 | `VALIDATION_FAILED` | Use `error.fields` to identify the inputs to correct. |
-| The email is already registered | 409 | `EMAIL_ALREADY_EXISTS` | Offer login for the existing account or accept a different email. |
+| The request body has malformed JSON | 400 | `INVALID_REQUEST` | Fix the JSON syntax and resubmit. |
+| One or more fields fail validation | 400 | `VALIDATION_FAILED` | Read `error.fields` to highlight the invalid inputs. |
+| The email is already registered | 409 | `EMAIL_ALREADY_EXISTS` | Prompt the user to log in or enter a different email. |
 
-If the first request succeeded but its response was lost, sending the same registration again returns 409. The client can try logging in with the original credentials. A mismatched password confirmation produces this field-level response when the other inputs are valid.
+**Repeat requests (Retry / Timeout):** If the first request created the account on the server but its response was lost, sending the exact same request again returns `409 EMAIL_ALREADY_EXISTS`. The client can then try logging in with the submitted credentials.
+
+If `confirm_password` does not match while all other fields are valid, the server returns this field-level error:
 
 ```json
 {"error":{"code":"VALIDATION_FAILED","message":"Request validation failed","fields":[{"field":"confirm_password","code":"MISMATCH"}]}}
 ```
 
-Verify by registering a fresh email, checking the 201 response and submitting the same request again to check the 409 and its error code. [Authentication integration tests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java)
+**Verification:** Register a fresh email and confirm HTTP `201`. Submit the exact same request again and confirm HTTP `409` with `EMAIL_ALREADY_EXISTS`. See [Authentication integration tests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java).
 
-## Current route reference
+---
 
-Application endpoints return JSON under `data` except for HEAD and empty 204 responses. Protected routes accept `Authorization: Bearer <token>`. Actuator health, OpenAPI and Swagger UI keep their own response formats.
+## 4. Current route reference and core rules
 
-| Request | Access | Success | Contents of `data` |
+All application endpoints wrap JSON payloads inside a `data` object, except `HEAD` and empty `204` responses. Protected routes require the `Authorization: Bearer <token>` header. Actuator health, OpenAPI JSON, and Swagger UI keep their own response formats.
+
+| Request | Access | Success status | Contents of `data` |
 | --- | --- | --- | --- |
 | `POST /auth/register` | Public | 201 | `id`, `email`, `full_name` |
 | `POST /auth/login` | Public | 200 | `token` |
-| `GET /users` | ADMIN | 200 | `total`, `items` (array of users) |
-| `HEAD /users` | ADMIN | 200 | Empty body |
-| `PUT /users` | MEMBER, own profile | 200 | Updated user |
-| `PUT /admin/users/{id}` | ADMIN | 200 | Updated user |
-| `DELETE /admin/users/{id}` | ADMIN | 204 | Empty body |
+| `GET /users` | `ADMIN` | 200 | `total`, `items` (array of users) |
+| `HEAD /users` | `ADMIN` | 200 | Empty body |
+| `PUT /users` | `MEMBER` (own profile) | 200 | Updated user |
+| `PUT /admin/users/{id}` | `ADMIN` | 200 | Updated user |
+| `DELETE /admin/users/{id}` | `ADMIN` | 204 | Empty body |
 
-JSON type mismatches return 400 `INVALID_REQUEST`. Send strings for text fields
-and a JSON integer for `role_id` on `PUT /admin/users/{id}`. Quoted numbers and
-decimals are rejected before updating the account. Clients that relied on
-automatic conversions must send the declared types.
+### Core protocol and concurrency rules
 
-A user contains `id`, `full_name`, `email` and a `role` object with `id` and `name`. `GET /users` accepts positive integer query parameters `page` (one-based, default 1) and `page_size` (default 10). The maximum page size defaults to 100 and can be set with `APP_PAGINATION_MAX_PAGE_SIZE`. A larger request returns HTTP 400 with the field error `page_size / OUT_OF_RANGE`. The offset `(page - 1) * page_size` must fit the JPA limit of 2,147,483,647. A larger offset returns HTTP 400 with `page / OUT_OF_RANGE`. An empty collection returns `{"data":{"total":0,"items":[]}}`.
+- **Strict JSON types:** Type mismatches return `400 INVALID_REQUEST`. Send JSON strings for text fields and a JSON integer for `role_id` on `PUT /admin/users/{id}`. The server rejects quoted numbers (such as `"1"`) and decimals (such as `1.0`) before updating the account.
+- **User shape and pagination (`GET /users`):**
+  - Each user object contains `id`, `full_name`, `email`, and a `role` object (`id`, `name`). An empty list returns `{"data":{"total":0,"items":[]}}`.
+  - Query parameters are positive integers: `page` (one-based, default `1`) and `page_size` (default `10`). The default max page size is `100` (configured via `APP_PAGINATION_MAX_PAGE_SIZE`). A larger `page_size` returns `400` with `page_size / OUT_OF_RANGE`.
+  - **Offset formula and limit:** The server computes $\text{offset} = (\text{page} - 1) \times \text{page\_size}$. This offset must not exceed the 32-bit JPA integer limit (`2,147,483,647`). Otherwise, the server returns `400` with `page / OUT_OF_RANGE`.
+  - **Deterministic order:** Results sort by ascending `id`. Inserts or deletions between page requests can shift which accounts appear on a page.
+- **Profile updates (`PUT /users` and `PUT /admin/users/{id}`):**
+  - Both endpoints enforce the same `full_name` and `email` format rules as registration (up to 255 characters). Longer values return `400 VALIDATION_FAILED` with field code `INVALID_LENGTH`.
+  - `PUT /users` identifies the account by the user ID inside the bearer token, so it continues to work after an email change. If another account owns the new email, the server returns `409 EMAIL_ALREADY_EXISTS`.
+- **Login (`POST /auth/login`) and sign-out:**
+  - Passwords longer than 72 UTF-8 bytes return the same `401` status as other invalid credentials. This prevents leaking password length rules. An unexpected failure while reading credentials returns `500 INTERNAL_SERVER_ERROR`, and clients can retry after recovery.
+  - **Sign-out is client-side:** Discard the stored token on the client. The API has no logout endpoint or browser redirect. Existing tokens remain valid until their signed expiration time (`exp`).
+- **Concurrent write conflicts (`409 ACCOUNT_WRITE_CONFLICT`):**
+  - Both update endpoints track changes from the moment the service loads the account. They use *dirty-field optimistic locking* to compare only modified columns against their original values.
+  - If two concurrent transactions change **different fields** (for example, `full_name` and `role_id`), both commits succeed.
+  - If a competing transaction changes the **same field** or deletes the account first, the losing transaction rolls back and returns `409 ACCOUNT_WRITE_CONFLICT`. Refresh the account and merge edits before retrying.
+- **Delete vs. admin promotion (`DELETE /admin/users/{id}`):**
+  - Deletion takes a database row lock before checking the target user's role:
+    - If a promotion to `ADMIN` commits first, deletion returns `403` and preserves the admin account.
+    - If deletion commits first, an in-flight update returns `409`, and any later update returns `404`.
+- **Compatibility with older clients:**
+  - Responses now wrap bare values under `data`. The login token is at `data.token`. User list fields `total` and `data` moved to `data.total` and `data.items`.
+  - Error responses use symbolic `error.code` strings instead of numeric `error_code` values.
+  - `HEAD` responses never include a JSON body, even on errors.
 
-`GET /users` returns accounts in ascending `id` order. Inserts and deletions between requests can change which accounts fall on a page.
+---
 
-Registration and both update endpoints apply the name and email format rules above. They accept up to 255 characters in `full_name` and `email`. A longer value returns HTTP 400 with `VALIDATION_FAILED` and the field code `INVALID_LENGTH`.
+## 5. Standard error codes
 
-`PUT /users` updates the authenticated member's `full_name` and `email`. The bearer token identifies the account by its ID, including after an email change. A successful update returns the current profile under `data`. An email owned by another account returns HTTP 409 with `EMAIL_ALREADY_EXISTS`.
+Use `error.code` for programmatic handling and `error.message` for human-readable text. For validation errors, each object in `error.fields` identifies the wire `field` name and its constraint `code` (such as `email` and `INVALID_FORMAT`).
 
-Login attempts with a password longer than 72 UTF-8 bytes return the same HTTP 401 as other invalid credentials. An internal failure while retrieving credentials returns HTTP 500 with `INTERNAL_SERVER_ERROR`. Clients can retry after service recovery.
-
-Both update endpoints return HTTP 409 with `ACCOUNT_WRITE_CONFLICT` if a competing transaction changes a field this request is writing, or deletes the account after it was loaded. The losing request is rolled back in full. Refresh the account and reconcile the intended edits before resubmitting. Transactions changing separate fields, such as a name and a role, can both commit. Conflict detection begins when the service loads the account in the current request.
-
-`DELETE /admin/users/{id}` checks the role while holding a row lock. If promotion commits first, deletion returns 403 and the admin account is preserved. If deletion commits first, a promotion that already loaded the account returns 409. A subsequent update to the missing account returns 404.
-
-**Compatibility with earlier clients.** Clients that previously read a bare user or token now read it under `data`. In particular, the login token is at `data.token`, and the former user-list fields `total` and `data` are now `data.total` and `data.items`. Error handling uses the symbolic `error.code` in place of the former numeric `error_code`.
-
-Sign-out is client-side. Discard the token. The API has no logout endpoint
-or browser redirect. Existing tokens expire at their signed expiry time.
-HEAD responses have no JSON body, including on error.
-
-## Errors
-
-Use `error.code` for program decisions and `error.message` for a human-readable explanation. For field validation, each entry in `error.fields` identifies a wire field and its constraint code, such as `email` and `INVALID_FORMAT`.
-
-| Status | Common error codes | Meaning |
+| HTTP status | Common `error.code` values | Meaning |
 | --- | --- | --- |
-| 400 | `INVALID_REQUEST`, `VALIDATION_FAILED` | The request cannot be parsed or an input violates a rule. |
-| 401 | `UNAUTHORIZED` | Login failed, or credentials for a protected route are missing or invalid. |
-| 403 | `FORBIDDEN` | The caller lacks permission for the action. |
-| 404 | `NOT_FOUND` | The resource is absent. |
-| 405 / 415 | `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` | The method or request media type is unsupported. |
-| 409 | `EMAIL_ALREADY_EXISTS` | The requested email is already in use. |
-| 409 | `ACCOUNT_WRITE_CONFLICT` | A concurrent write conflicted with this update. |
-| 500 | `INTERNAL_SERVER_ERROR` | An unexpected application error occurred. |
+| `400` | `INVALID_REQUEST`, `VALIDATION_FAILED` | Malformed JSON, wrong JSON type, or a field rule violation. |
+| `401` | `UNAUTHORIZED` | Login failed, or a protected route lacks valid credentials. |
+| `403` | `FORBIDDEN` | The caller is authenticated but lacks permission. |
+| `404` | `NOT_FOUND` | The requested resource does not exist. |
+| `405` / `415` | `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE` | The HTTP method or `Content-Type` header is not supported. |
+| `409` | `EMAIL_ALREADY_EXISTS` | Another account already uses that email. |
+| `409` | `ACCOUNT_WRITE_CONFLICT` | Another transaction modified or deleted the account first. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |

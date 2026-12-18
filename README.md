@@ -201,15 +201,13 @@ Check musl compatibility before adding native libraries or monitoring agents.
 Only training skips Liquibase and schema validation. For a standalone
 `bootJar`, pass `-XX:+UseCompactObjectHeaders` before `-jar` to match the layout.
 
-The Compose example uses four JIT compiler threads, a 3× compilation
-threshold and a 192 MiB initial heap. Repeat the [mixed workload](docs/performance.md#peak-rss-and-login-percentiles)
-under your deployment's CPU and memory limits before adopting the profile.
-Remove `-Xms192m` from `APP_JVM_OPTIONS` for tighter memory limits. Clear
-the variable to restore JVM defaults. Existing `.env` files and standalone
-JARs keep their own settings.
+The Compose example uses up to four JIT compiler threads, a 3× compilation
+threshold and a 192 MiB initial heap. Clearing `APP_JVM_OPTIONS` removes
+these overrides. The image still enables compact headers and the AOT cache.
 
-See [Java 25 LTS optimization results](docs/optimization.md) for the before-and-after
-measurements and [the performance guide](docs/performance.md) to reproduce them.
+- [Performance architecture](docs/performance.md) explains the request paths, JVM settings and design decisions.
+- [Optimization results](docs/optimization.md) compare the measured gains and costs.
+- [Benchmarking and profiling](docs/benchmark.md) shows how to repeat the tests under your deployment's CPU and memory limits.
 
 ## Java formatting
 
