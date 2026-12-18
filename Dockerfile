@@ -22,17 +22,24 @@ COPY src/main ./src/main
 # Build the executable JAR using a shared Gradle cache.
 RUN --mount=type=cache,target=/root/.gradle/caches,sharing=locked ./gradlew bootJar --no-daemon
 
-# Use the Java 25 JRE for the runtime image.
-FROM eclipse-temurin:25-jre
+# Leyden needs the application and its dependencies on the ordinary JVM class path.
+RUN java -Djarmode=tools -jar build/libs/spring-boot-boilerplate.jar extract --destination extracted
 
-# Run the application from /app.
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
+COPY --from=build /app/extracted/ ./
 
-# Copy the executable JAR from the build stage.
-COPY --from=build /app/build/libs/spring-boot-boilerplate.jar ./spring-boot-boilerplate.jar
+# Train on the runtime JVM without production credentials, network access or migrations.
+RUN --network=none JWT_SECRET="$(cat /proc/sys/kernel/random/uuid)" \
+    POSTGRES_DB=training POSTGRES_USER=training POSTGRES_PASSWORD=training \
+    java --add-modules=jdk.jfr -XX:+UseCompactObjectHeaders \
+    -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh \
+    -jar spring-boot-boilerplate.jar \
+    --spring.liquibase.enabled=false --spring.jpa.hibernate.ddl-auto=none \
+    --spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
+    --spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
+    && java --add-modules=jdk.jfr -XX:+UseCompactObjectHeaders \
+    -XX:AOTMode=on -XX:AOTCache=app.aot --dry-run -jar spring-boot-boilerplate.jar
 
-# Declare the HTTP port used by the application.
 EXPOSE 8080
-
-# Start the Spring Boot application.
-ENTRYPOINT ["java", "-jar", "spring-boot-boilerplate.jar"]
+ENTRYPOINT ["java", "--add-modules=jdk.jfr", "-XX:+UseCompactObjectHeaders", "-XX:AOTCache=app.aot", "-jar", "spring-boot-boilerplate.jar"]

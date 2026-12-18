@@ -18,6 +18,6 @@ public class AccountListService implements AccountListUseCase {
     @Override
     @Transactional(readOnly = true)
     public Page<AccountView> getPage(Pageable pageable) {
-        return userRepository.findAllByOrderByIdAsc(pageable).map(AccountView::from);
+        return userRepository.findAccounts(pageable);
     }
 }

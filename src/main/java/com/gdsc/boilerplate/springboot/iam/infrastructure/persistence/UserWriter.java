@@ -20,18 +20,8 @@ public class UserWriter {
     private final EntityManager entityManager;
     private final UserRepository userRepository;
 
-    public void checkEmail(String email) {
-        checkEmail(email, null);
-    }
-
     public void checkEmail(String email, Long userId) {
-        final boolean existsByEmail =
-            userId == null
-                ? userRepository.existsByEmail(email)
-                : userRepository.existsByEmailAndIdNot(email, userId);
-
-        if (existsByEmail) {
-            log.warn("{} is already being used!", email);
+        if (userRepository.existsByEmailAndIdNot(email, userId)) {
             throw new DuplicateEmailException();
         }
     }

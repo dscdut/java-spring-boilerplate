@@ -12,18 +12,44 @@ See [Project Structure](#project-structure) for a domain template and a worked a
 
 ## Technologies Used
 
-- **Java (v25) & Gradle (v9.9.2)**: Modern runtime and build toolchain (`io.spring.dependency-management` v1.1.7).
-- **Spotless (v8.12.0) & Eclipse JDT (4.42)** format and check Java sources. [Java formatting](#java-formatting)
-- **Spring Boot (v4.2.0)**: Simplifies the development of Spring applications (`spring-boot-starter-webmvc`, `spring-boot-starter-test`, `spring-boot-starter-webmvc-test`).
-- **Spring Boot Actuator (v4.2.0)**: Exposes application health and monitoring endpoints.
-- **Spring Data JPA (v4.2.0 / Hibernate v7.4.15.Final)**: Provides easy integration with relational databases using Jakarta Persistence (JPA).
-- **Spring Validation (v4.2.0)**: Handles validation of Java Beans and records using Jakarta Validation.
-- **Spring Security (v7.2.0) + Auth0 Java JWT (v4.6.2)**: Secures your application with stateless JWT-based authentication.
-- **PostgreSQL JDBC Driver (v42.7.14)**: Connects the application to PostgreSQL relational databases.
-- **MapStruct (v1.6.3)**: Simplifies mapping between entities and DTOs (with `lombok-mapstruct-binding` v0.2.0).
-- **Lombok (v1.18.48)**: Reduces boilerplate code by generating getters, setters, constructors, and loggers.
-- **Swagger / Springdoc OpenAPI (v3.2.1)**: Generates OpenAPI 3 documentation and serves Swagger UI (`springdoc-openapi-starter-webmvc-ui`).
-- **Testcontainers PostgreSQL (v2.0.5), JUnit Platform (v6.1.3) & ArchUnit (v1.4.1)**: Runs automated integration and architecture tests against PostgreSQL and compiled Java packages.
+The API runs on **Java 25 LTS** and **Spring Boot 4.2.0**. It uses synchronous
+Spring MVC handlers, virtual threads and PostgreSQL 16. The account module
+shows how these components work together from request validation to persistence.
+
+### OpenJDK projects in use
+
+| Project | Mechanism | Where it applies |
+| --- | --- | --- |
+| **Loom** | [Virtual threads](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html) (JEP 444) can release their carrier thread while waiting for I/O. [JEP 491](https://inside.java/2025/03/18/the-arrival-of-java-24/) extends this behavior to blocking inside `synchronized` code. | [Spring Boot](src/main/resources/application.yaml) enables virtual threads for MVC requests by default. Set `VIRTUAL_THREADS_ENABLED=false` to use platform threads. |
+| **Leyden** | The [ahead-of-time cache](https://inside.java/2025/10/20/jdk-25-performance-improvements/) reuses class loading and linking work and supplies method profiles to the JIT compiler (JEPs 483, 514 and 515). | The [Docker build](Dockerfile) trains `app.aot` through Spring context refresh and checks cache compatibility. The container starts with `-XX:AOTCache=app.aot`. |
+| **Lilliput** | [Compact object headers](https://docs.oracle.com/en/java/javase/25/gctuning/other-considerations.html) (JEP 519) reduce HotSpot headers to 64 bits. Object alignment determines how much memory each object saves. | [Gradle](build.gradle.kts) enables `-XX:+UseCompactObjectHeaders` for `bootRun` and tests. The [Docker image](Dockerfile) uses the same layout for cache training and serving. |
+
+See [Performance architecture](docs/performance.md) for the design decisions
+and [Optimization results](docs/optimization.md) for measured startup, memory and latency changes.
+
+### Application runtime
+
+| Area | Technology | Role in this project |
+| --- | --- | --- |
+| HTTP API | Spring MVC, Jackson, Jakarta Validation | Bind JSON to request records, validate fields and serialize responses using the [API contract](docs/api-contract.md). |
+| Authentication | Spring Security, BCrypt, Auth0 Java JWT 4.6.2 | Verify passwords at login, sign access tokens and load the current role from PostgreSQL for bearer requests. |
+| Persistence | Spring Data JPA, Hibernate, HikariCP, PostgreSQL JDBC | Project account reads into DTOs, manage transactional writes and pool database connections. |
+| Schema management | Liquibase, PostgreSQL 16 | Apply [versioned migrations](src/main/resources/db/changelog/db.changelog-master.yaml) at startup. Hibernate validates the resulting schema. |
+| API documentation | springdoc-openapi 3.2.1, Swagger UI | Generate the OpenAPI document and serve [interactive API documentation](#using-swagger) when enabled. |
+| Monitoring | Spring Boot Actuator, Micrometer | Expose health by default and collect JVM, HTTP and connection pool metrics for [profiling](docs/benchmark.md). |
+
+### Build, testing and deployment
+
+| Area | Technology | Role in this project |
+| --- | --- | --- |
+| Build | Gradle Wrapper 9.9.2, Kotlin DSL | Select the Java 25 toolchain, run checks and package the executable Spring Boot JAR. |
+| Code generation | MapStruct 1.6.3, Lombok | Generate account response mappers, constructors, accessors and loggers at compile time. |
+| Testing | JUnit Jupiter, AssertJ, Mockito, Testcontainers, ArchUnit | Run [automated tests](docs/testing.md) for domain rules, HTTP behavior, concurrent PostgreSQL writes and package boundaries. |
+| Code quality and CI | Spotless 8.12.0, Eclipse JDT 4.42, GitHub Actions | Enforce [Java formatting](#java-formatting), compile sources, run tests and build the JAR in [CI](.github/workflows/ci.yml). |
+| Containers | Docker, Eclipse Temurin 25, Docker Compose | Package the API in a Java 25 runtime image and run it alongside PostgreSQL with [Compose](docker-compose.yml). |
+
+The [Gradle build](build.gradle.kts) declares direct dependencies
+and uses Spring Boot's dependency management for version alignment.
 
 ## Project Structure
 
@@ -33,7 +59,8 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 ├── iam/                  Identity and access management
 │   ├── application/
 │   │   ├── dto/          AccountView
-│   │   ├── port/         Account persistence, authentication and token issuance
+│   │   ├── port/         Authentication and token issuance
+│   │   ├── usecase/      Interfaces for web adapters
 │   │   └── service/      Registration, profiles, administration and login
 │   ├── domain/
 │   │   ├── model/        Users, roles and account rules
@@ -58,22 +85,24 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 ### Dependency boundaries
 
 IAM owns both account lifecycle and authentication. At login, the adapter loads
-the user and role by email and builds Spring Security `UserDetails` with the
-account ID as the username. For bearer requests, the filter uses the verified
+the account ID, password hash and current role name by email. It builds Spring
+Security `UserDetails` with the account ID as the username. For bearer requests, the filter uses the verified
 user ID as its principal and reads only the current role name from `UserRepository`.
 
 `bootstrap` assembles the application. For example, `SecurityConfig` wires
 the IAM bearer filter into Spring Security. Keep module-independent config,
 HTTP types, audit fields and security helpers in `shared`.
 
-Inside a module, adapters call application services and implement the ports those
-services need. Application services call domain code. Keep HTTP types and
-repository implementations in the adapters. Domain entities can use JPA annotations.
+Web adapters call use-case interfaces. Application services use domain code
+and can call their own module's Spring Data repositories and write adapters
+directly. IAM uses ports for authentication and token generation. Keep HTTP
+types in the web adapter and persistence code in infrastructure. Domain
+entities can use JPA annotations and must remain independent of adapters.
 
 ### Trace a registration
 
 1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
-2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) owns the transaction. It checks the email, looks up the member role and hashes the password.
+2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) computes the BCrypt hash before opening the write transaction. The transaction covers the role lookup and insert. PostgreSQL enforces email uniqueness on insert, including concurrent registrations.
 3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
 4. The service saves the user through [UserWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java) and [UserRepository](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java), flushing the write and translating a duplicate email into an account error.
 
@@ -88,7 +117,7 @@ Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerpl
 ### Adding a bounded context
 
 1. Put a distinct capability next to `iam`. For example, a `payment` module can own a `payment/domain/model/Payment` and a `payment/application/service/RecordPaymentService`. Keep the transaction on the application service.
-2. Put the storage interface in `payment/application/port`, its implementation in `payment/infrastructure/persistence`, and the endpoint and its request DTO in `payment/infrastructure/web`. Create each package when it has code.
+2. Put repositories in `payment/infrastructure/persistence` and HTTP endpoints and request DTOs in `payment/infrastructure/web`. Use `payment/application/port` for contracts such as an external payment gateway.
 3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. The caller imports that API. Each module owns its entities, repositories and HTTP types.
 4. For a schema change, add a new Liquibase changeset under `src/main/resources/db/changelog/sql`. Include it in [the master changelog](src/main/resources/db/changelog/db.changelog-master.yaml). Put domain tests in the matching `payment/domain` test package and HTTP/database tests in `integration`.
 5. Run `./gradlew test --tests '*ArchitectureTest'` to check package placement and imports. [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java) discovers modules by their top-level package. Run `./gradlew clean check bootJar` to verify the application. See the [testing guide](docs/testing.md) and [API contract guide](docs/api-contract.md) for test and endpoint examples.
@@ -105,6 +134,11 @@ jwt:
   secretKey: ${JWT_SECRET:}
   expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
 ```
+
+Use a randomly generated secret of at least 32 UTF-8 bytes for HS256.
+`JWT_MIN_SECRET_BYTES` can raise this minimum. A shorter key prevents startup
+even if the configured threshold is lower. Clients discard access tokens on
+sign-out. Tokens remain valid until expiry unless the account is removed.
 
 ### Database Connection
 
@@ -150,7 +184,7 @@ swagger:
 
 ### Security Configuration
 
-Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `GET /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
+Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `GET /users`, `HEAD /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
 
 Set `CORS_ALLOWED_ORIGINS` to the comma-separated origins of your browser clients. The default profile allows same-origin use. The local profile also allows `http://localhost:3000` and `http://localhost:8080`. Credentialed cross-origin requests require explicit origins. [Security settings](src/main/resources/application.yaml)
 
@@ -182,6 +216,24 @@ Copy `.env.example` to `.env`, set `POSTGRES_PASSWORD` and `JWT_SECRET` (for exa
 cp .env.example .env
 docker compose up -d --build
 ```
+
+### JVM startup and profiling
+
+Docker, Gradle `bootRun` and tests use compact object headers on HotSpot 25.
+HTTP requests use virtual threads by default. Set `VIRTUAL_THREADS_ENABLED=false`
+to compare platform threads. The Docker build also trains and verifies a
+Project Leyden AOT cache on the Temurin 25 Alpine JRE with network access disabled.
+Check musl compatibility before adding native libraries or monitoring agents.
+Only training skips Liquibase and schema validation. For a standalone
+`bootJar`, pass `-XX:+UseCompactObjectHeaders` before `-jar` to match the layout.
+
+The Compose example uses up to four JIT compiler threads, a 3× compilation
+threshold and a 192 MiB initial heap. Clearing `APP_JVM_OPTIONS` removes
+these overrides. The image still enables compact headers and the AOT cache.
+
+- [Performance architecture](docs/performance.md) explains the request paths, JVM settings and design decisions.
+- [Optimization results](docs/optimization.md) compare the measured gains and costs.
+- [Benchmarking and profiling](docs/benchmark.md) shows how to repeat the tests under your deployment's CPU and memory limits.
 
 ## Java formatting
 

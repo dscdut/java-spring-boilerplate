@@ -56,8 +56,7 @@ class ProfileConcurrencyIT {
     EntityManager entityManager;
 
     @Test
-    void membersAndAdminsCanKeepTheirEmailAndConcurrentProfileUpdatesHaveOneOwner()
-        throws Exception {
+    void memberCanKeepOrChangeEmailWithoutChangingRoleOrPassword() {
         String password = "Example123";
         long memberId = register("profile-member@example.test", password);
         String memberToken = login("profile-member@example.test", password);
@@ -157,7 +156,11 @@ class ProfileConcurrencyIT {
             )
         )
             .isEqualTo(originalHash);
+    }
 
+    @Test
+    void adminCanKeepEmailAndRole() {
+        String password = "Example123";
         long adminId = register("profile-admin@example.test", password);
         database.update(
             """
@@ -195,7 +198,11 @@ class ProfileConcurrencyIT {
             )
         )
             .isEqualTo("ADMIN");
+    }
 
+    @Test
+    void concurrentProfileUpdatesHaveOneEmailOwner() throws Exception {
+        String password = "Example123";
         register("race-one@example.test", password);
         register("race-two@example.test", password);
         String tokenOne = login("race-one@example.test", password);
@@ -397,7 +404,7 @@ class ProfileConcurrencyIT {
             .body(Map.of("full_name", "Promoted Member", "email", email, "role_id", roleId))
             .exchange()
             .expectStatus()
-            .isNotFound();
+            .isNotFound().expectBody().jsonPath("$.error.code").isEqualTo("NOT_FOUND");
     }
 
     private void awaitBlockedWriters(long count) {
@@ -522,49 +529,53 @@ class ProfileConcurrencyIT {
     }
 
     private int updateProfile(String token, String email) {
-        return http.put()
-            .uri("/users")
-            .headers(h -> h.setBearerAuth(token))
-            .body(Map.of("email", email, "full_name", "Race Winner"))
-            .exchange()
-            .expectBody(JsonNode.class)
-            .returnResult()
-            .getStatus()
-            .value();
+        return emailWriteStatus(
+            http.put()
+                .uri("/users")
+                .headers(h -> h.setBearerAuth(token))
+                .body(Map.of("email", email, "full_name", "Race Winner"))
+                .exchange()
+        );
     }
 
     private int updateAdmin(String token, long id, String email, long roleId) {
-        return http.put()
-            .uri("/admin/users/{id}", id)
-            .headers(h -> h.setBearerAuth(token))
-            .body(Map.of("email", email, "full_name", "Admin Race Winner", "role_id", roleId))
-            .exchange()
-            .expectBody(JsonNode.class)
-            .returnResult()
-            .getStatus()
-            .value();
+        return emailWriteStatus(
+            http.put()
+                .uri("/admin/users/{id}", id)
+                .headers(h -> h.setBearerAuth(token))
+                .body(Map.of("email", email, "full_name", "Admin Race Winner", "role_id", roleId))
+                .exchange()
+        );
     }
 
     private int registerStatus(String email, String password) {
-        return http.post()
-            .uri("/auth/register")
-            .body(
-                Map.of(
-                    "email",
-                    email,
-                    "full_name",
-                    "Profile User",
-                    "password",
-                    password,
-                    "confirm_password",
-                    password
+        return emailWriteStatus(
+            http.post()
+                .uri("/auth/register")
+                .body(
+                    Map.of(
+                        "email",
+                        email,
+                        "full_name",
+                        "Profile User",
+                        "password",
+                        password,
+                        "confirm_password",
+                        password
+                    )
                 )
-            )
-            .exchange()
-            .expectBody(JsonNode.class)
-            .returnResult()
-            .getStatus()
-            .value();
+                .exchange()
+        );
+    }
+
+    private int emailWriteStatus(RestTestClient.ResponseSpec response) {
+        var result = response.expectBody(JsonNode.class).returnResult();
+        int status = result.getStatus().value();
+        if (status == 409) {
+            assertThat(result.getResponseBody().at("/error/code").asString())
+                .isEqualTo("EMAIL_ALREADY_EXISTS");
+        }
+        return status;
     }
 
     private long register(String email, String password) {

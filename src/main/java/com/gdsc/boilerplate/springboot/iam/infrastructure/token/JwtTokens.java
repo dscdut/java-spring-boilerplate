@@ -9,35 +9,43 @@ import com.gdsc.boilerplate.springboot.iam.application.port.TokenIssuer;
 import java.time.Duration;
 import java.util.Date;
 import java.util.Objects;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
-@RequiredArgsConstructor
 public class JwtTokens implements TokenIssuer {
 
-    private final JwtProperties jwtProperties;
+    private final Algorithm algorithm;
+    private final JWTVerifier verifier;
+    private final String issuer;
+    private final long expirationMillis;
+
+    public JwtTokens(JwtProperties properties) {
+        algorithm = Algorithm.HMAC256(properties.getSecretKey());
+        verifier = JWT.require(algorithm).build();
+        String configuredIssuer = properties.getIssuer();
+        issuer = configuredIssuer == null || configuredIssuer.isBlank() ? null : configuredIssuer;
+        expirationMillis = Duration.ofMinutes(properties.getExpirationMinute()).toMillis();
+    }
 
     @Override
     public String generateToken(Long userId) {
         final long nowMillis = System.currentTimeMillis();
-        final long expirationMillis = Duration.ofMinutes(
-            jwtProperties.getExpirationMinute()
-        ).toMillis();
 
         var token = JWT.create().withSubject(Long.toString(userId));
-        if (jwtProperties.getIssuer() != null &&
-            !jwtProperties.getIssuer().isBlank()) {
-            token.withIssuer(jwtProperties.getIssuer());
+        if (issuer != null) {
+            token.withIssuer(issuer);
         }
         return token
             .withIssuedAt(new Date(nowMillis))
             .withExpiresAt(new Date(nowMillis + expirationMillis))
-            .sign(Algorithm.HMAC256(jwtProperties.getSecretKey()));
+            .sign(algorithm);
     }
 
     public Long getUserIdFromToken(String token) {
-        DecodedJWT jwt = getDecodedJWT(token);
+        DecodedJWT jwt = verifier.verify(token);
+        if (!Objects.equals(jwt.getIssuer(), issuer)) {
+            throw new JWTVerificationException("Token issuer does not match configuration");
+        }
         if (jwt.getExpiresAt() == null ||
             jwt.getSubject() == null ||
             jwt.getSubject().isBlank()) {
@@ -50,22 +58,5 @@ public class JwtTokens implements TokenIssuer {
         } catch (NumberFormatException e) {
             throw new JWTVerificationException("Token subject is invalid", e);
         }
-    }
-
-    private DecodedJWT getDecodedJWT(String token) {
-        final JWTVerifier jwtVerifier = JWT.require(
-            Algorithm.HMAC256(jwtProperties.getSecretKey())
-        ).build();
-        DecodedJWT decoded = jwtVerifier.verify(token);
-        String expectedIssuer = jwtProperties.getIssuer();
-        if (expectedIssuer != null && expectedIssuer.isBlank()) {
-            expectedIssuer = null;
-        }
-        if (!Objects.equals(decoded.getIssuer(), expectedIssuer)) {
-            throw new JWTVerificationException(
-                "Token issuer does not match configuration"
-            );
-        }
-        return decoded;
     }
 }

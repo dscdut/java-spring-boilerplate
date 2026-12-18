@@ -1,88 +1,112 @@
-# Testing guide and templates
+# Testing Guide and Templates
 
-Choose the smallest test that can detect the failure you care about. Unit, integration and system describe the scope. Manual describes who performs the steps. A tester can run a system test manually, then automate the same scenario once the expected result is clear.
+> **Summary:** Pick the smallest test that can catch the failure you care about. `Unit`, `Integration`, and `System` define which application layers run. `Manual` defines who executes the steps. Once a manual system scenario has clear expected results, automate it as a system test.
 
-| Question about this API | Test to write | What runs |
+---
+
+## 1. Test pyramid: choosing the right scope
+
+The **test pyramid** balances fast feedback against production realism. Lower-layer tests run quickly and isolate exact bugs. Higher-layer tests run slower because they start real infrastructure.
+
+| Question about the API | Test type | What runs |
 | --- | --- | --- |
-| Does registration reject a six-character password? | Unit | Jakarta Validation and the registration DTO |
-| Does registering an existing email return the documented conflict? | Integration | Spring MVC, the service and PostgreSQL through Testcontainers |
-| Can a client register and log in to the packaged application? | System | The built backend and database, accessed through the published HTTP port |
-| Can a developer see why a signed-out request to list users failed in Swagger UI? | Manual | A tester follows the steps in a browser and records observations |
+| Does registration reject a 6-character password? | **Unit** | Jakarta Validation and the registration DTO only |
+| Does a duplicate email return HTTP `409`? | **Integration** | Spring MVC, service layer, and PostgreSQL via Testcontainers |
+| Can a client register and log in to the packaged app? | **System** | The built backend container and database over HTTP |
+| Can a developer see why a signed-out request failed in Swagger UI? | **Manual** | A tester runs the steps in a browser and records results |
 
-## Test pyramid
+### How to allocate test cases
 
-| Layer | How to allocate cases | Example |
+| Layer | Allocation rule | Example |
 | --- | --- | --- |
-| Unit — broad base | Cover business rules, input partitions and boundary values here. These cases run frequently and pinpoint a failing rule. | Check passwords with 6, 7, 50 and 51 characters. |
-| Integration — narrower middle | Add cases where the result depends on components working together. Include failures the unit tests cannot reveal. | Check that a duplicate email stored in PostgreSQL produces the documented HTTP conflict. |
-| System — narrow top | Keep a few critical journeys through the packaged application. Each case costs a deployment and a failure can have several causes. | Register through the published port and log in with that account. |
+| **Unit** *(broad base)* | Cover business rules, input partitions, and boundary values. Run these on every change to pinpoint broken logic fast. | Test passwords of `6`, `7`, `50`, and `51` characters. |
+| **Integration** *(narrower middle)* | Test behaviors that depend on real wiring (SQL constraints, JSON serialization, security filters) that unit tests cannot prove. | Verify that a PostgreSQL unique constraint produces HTTP `409`. |
+| **System** *(narrow top)* | Keep a few end-to-end journeys against the packaged app. Each case costs a deployment and failures can have several causes. | Register on the published HTTP port and log in with that user. |
 
-Allocate by risk and feedback time. A database constraint can justify several integration cases even when one system journey suffices. Manual checks can exercise any layer and are especially useful for exploratory work and user-visible behavior.
+Allocate effort by **risk** and **feedback time**. A database constraint can justify several integration tests even when one system journey is enough. Manual checks work at any layer, especially for exploratory testing and visual UI behavior.
 
-## F.I.R.S.T. principles
+---
 
-| Principle | Apply it when writing a test |
-| --- | --- |
-| Fast | Run a validation rule directly in JUnit. Start Spring and PostgreSQL when the behavior depends on them. |
-| Independent | Create the member your case needs. Run the case on its own or after any other case and expect the same result. |
-| Repeatable | Control time, input and external responses. Use a fixed expiry instant in token tests. |
-| Self-validating | Encode the pass condition in assertions. CI can detect a wrong status or error code without someone reading logs. |
-| Timely | Define the expected behavior while implementing the change. For a bug fix, first reproduce the failure with a regression test. |
+## 2. F.I.R.S.T. principles
 
-## Naming convention
+| Principle | Role in test quality | How to apply it in this project |
+| --- | --- | --- |
+| **F**ast | Keeps local runs and CI loops quick. | Run validation rules in plain JUnit. Start Spring and PostgreSQL only when behavior requires them. |
+| **I**ndependent | Prevents cascading failures across tests. | Create the member your test needs inside that test. Expect the same result in any execution order. |
+| **R**epeatable | Guarantees identical pass/fail results everywhere. | Control clocks, inputs, and external calls. Fix the expiry `Instant` or `Clock` in JWT token tests. |
+| **S**elf-validating | Lets CI decide pass or fail without manual log inspection. | Encode every expected status code and `error.code` inside assertions. |
+| **T**imely | Locks in expected behavior as code changes. | Write tests alongside new features. For bug fixes, write a failing regression test before fixing the bug. |
 
-For new JUnit methods, use `operation_condition_expectedResult`. Read the three parts in order: what is being tested, under what condition, and what the caller should observe. Use the operation's Java name for a unit test and the client-facing action for an API case.
+---
 
-| Operation under test | Condition | Expected result | Test method |
+## 3. Naming convention and Arrange–Act–Assert (AAA)
+
+### Naming convention: `operation_condition_expectedResult`
+
+Read the three parts in order: **what is tested _ under what condition _ what the caller observes**. This lets any engineer read a CI failure report and identify the broken rule without opening the test file.
+
+- For **unit tests**, use the Java method name as `operation`.
+- For **API tests**, use the client-facing action.
+- For **system and manual tests**, use plain language with the same three parts.
+
+| Operation | Condition | Expected result | Test method name |
 | --- | --- | --- | --- |
-| `validate` | Password is too short | A password violation is returned | `validate_shortPassword_reportsViolation` |
-| `register` | The email is already registered | HTTP 409 is returned | `register_existingEmail_returnsConflict` |
+| `validate` | Password is too short | Reports a password violation | `validate_shortPassword_reportsViolation` |
+| `register` | Email is already registered | Returns HTTP `409` | `register_existingEmail_returnsConflict` |
 
-Use the same three parts in plain language for a system or manual case title. A failure report should be understandable before anyone opens the test body.
+### Arrange–Act–Assert (AAA)
 
-## Arrange–Act–Assert (AAA)
+Separate the three phases with blank lines. If a second action tests an independent rule, move it to its own test method. System journeys may chain actions when one output is the input for the next.
 
-1. **Arrange** the starting state. Create the inputs, construct the subject and configure any stub responses. In the duplicate-email case, the first successful registration is setup. Checking its 201 response tells you when setup itself failed.
-2. **Act** once on the behavior named by the test. Submit the second registration and capture its response. For an exception, pass this single action to JUnit's `assertThrows`.
-3. **Assert** the observable result. Check the captured response for HTTP 409 and `EMAIL_ALREADY_EXISTS`. Both assertions describe the same rejection.
+1. **Arrange:** Build inputs, construct the subject, and configure stubs. In the duplicate-email integration test, the first `POST /auth/register` call is setup. Asserting its `201` status confirms setup succeeded.
+2. **Act:** Execute the single behavior under test and capture its result. For expected exceptions, wrap this single call in JUnit's `assertThrows`.
+3. **Assert:** Check all observable outputs (for example, HTTP `409` and `EMAIL_ALREADY_EXISTS`).
 
-Separate the phases with blank lines. If a second action tests an independent rule, give it its own case and name. In a system journey, several actions can belong together when the result of one is a prerequisite for the next.
+---
 
-## Assertions and mocking
+## 4. Assertions, stub vs. mock, and test data
 
-- Use an independently known expected value. In JUnit's `assertEquals(expected, actual)`, put the expected value first so a failure shows the difference correctly. With AssertJ, write `assertThat(actual).isEqualTo(expected)`.
-- Assert what a caller or operator relies on. For a rejected request, check the status and stable error code. Match exact prose only when the text is itself a requirement. [HTTP API contract](api-contract.md)
-- For a failure path, assert the specific exception type and any meaningful error field. Let a missing exception fail the test. One behavior may need several assertions.
-- Use real value objects and the real class under test. A **stub** supplies an input from a collaborator, such as a repository lookup. A **mock** records calls so the test can verify a side effect. Mockito supports both roles.
-- Stub only the calls needed for the scenario. Verify call count or order only when duplicate or out-of-order calls change the outcome.
-- When checking a database constraint, run PostgreSQL. A mocked repository that always throws a configured exception can exercise service error handling, but cannot establish that the constraint works.
+### Assertion rules
+- **Use an independent expected value.** In JUnit `assertEquals(expected, actual)`, put `expected` first so diff messages read correctly. In AssertJ, write `assertThat(actual).isEqualTo(expected)`.
+- **Assert contract fields, not arbitrary prose.** For rejected requests, assert the HTTP status and stable `error.code` ([API contract](api-contract.md)). Match `error.message` text only when the exact wording is a requirement.
+- **Check failure paths thoroughly.** Assert the exact exception class and meaningful fields. Let a missing exception fail the test.
 
-## Test data management
+### Stub vs. Mock (Mockito)
+- A **stub** supplies canned return values from a collaborator (such as a repository lookup) so the class under test can run.
+- A **mock** records method calls so the test can verify a required side effect.
+- **Keep mocks minimal:** Use real value objects and the real class under test. Stub only what the scenario calls. Verify call counts or order only when duplicate or out-of-order calls alter the outcome.
+- **Use real PostgreSQL for DB constraints:** A mocked repository that throws an exception tests error mapping, not whether the database constraint actually triggers.
 
-| Data need | Practice in this project |
+### Test data management
+
+| Data need | Project practice |
 | --- | --- |
-| Boundary inputs | Fix values that drive the outcome. For a minimum password length of seven, try six and seven characters. Use a parameterized test when each row exercises the same rule. |
-| Unique identities | Generate an email per case when PostgreSQL enforces uniqueness. Reuse that exact email within a duplicate-registration case. Keep the role and other behavior-driving values explicit. |
-| Shared setup | Extract a small builder or factory when setup repeats. Give it valid defaults and override the field that explains this case, such as the amount. |
-| State and cleanup | Use a disposable database. With random-port HTTP tests, server writes run in their own transactions. Give each test its own records or clean them explicitly. |
-| Time and sensitive data | Fix the clock for expiry boundaries where possible. Use synthetic accounts and keys. Redact passwords and bearer tokens from failure reports and manual evidence. |
+| **Boundary values** | Pin the exact thresholds (for min length `7`, test `6` and `7`). Use parameterized tests when rows share one rule. |
+| **Unique identities** | Generate a random UUID email per test when PostgreSQL enforces uniqueness. Reuse that same email within duplicate-email cases. Keep roles explicit. |
+| **Shared setup** | Extract a small builder or factory with valid defaults, then override only the field that explains the test case. |
+| **State and cleanup** | Use a disposable database. Random-port HTTP tests run server writes in separate transactions, so each test must own its records or clean them up. |
+| **Time and secrets** | Fix the `Clock` for expiry boundaries. Use synthetic users and signing keys. Redact passwords and tokens from reports and screenshots. |
 
-## Test code smells to avoid
+---
 
-| Smell | How it appears | What to change |
+## 5. Six test code smells to avoid
+
+| Smell | How it looks | Fix |
 | --- | --- | --- |
-| Mystery guest | Login passes only because another test created the account. | Create the member in the case or a clearly named fixture. |
-| Eager test | One method tests invalid passwords, admin permissions and pagination. | Split it by behavior so the failing name identifies the broken rule. |
-| Weak assertion | A registration conflict test checks only that the response has a body. | Assert HTTP 409 and the specific error code. |
-| Brittle mock expectations | Reordering harmless repository reads breaks a service test. | Assert the returned state and verify only meaningful side effects. |
-| Flaky timing | A test sleeps for a second and assumes a request has finished. | Wait for the completion signal with a bounded timeout, or use a controlled clock. |
-| Logic in the expected result | The test computes the expected signature by calling the signer under test. | Use a fixed, independently verified input/output pair. |
+| **Mystery guest** | Login passes only because an earlier test created the user. | Create the user inside the test or an explicit fixture. |
+| **Eager test** | One test method checks invalid passwords, admin permissions, and pagination. | Split into one test per behavior so the name pinpoints the failure. |
+| **Weak assertion** | A conflict test checks only that the response body is non-empty. | Assert HTTP `409` and the exact `error.code`. |
+| **Brittle mock** | Reordering harmless repository reads breaks a service test. | Assert returned state and verify only essential side effects. |
+| **Flaky timing** | A test calls `Thread.sleep(1000)` and assumes work finished. | Wait for a completion signal with a bounded timeout, or inject a controlled clock. |
+| **Logic in expected result** | The test calls the signer under test to compute the expected signature. | Compare against a fixed, independently verified input/output pair. |
 
-## Unit test template
+---
 
-Place the test under `src/test/java` in the package of the class it exercises. Use JUnit Jupiter and an assertion on the return value, exception or side effect. Construct the class directly. Use Mockito when a collaborator would otherwise perform I/O.
+## 6. Templates by test layer
 
-This example checks the lower password-length boundary on the registration DTO.
+### Unit test template
+
+Place the file under `src/test/java` in the same package as the target class. Construct the class directly, use JUnit Jupiter and AssertJ, and mock only I/O collaborators.
 
 ```java
 @Test
@@ -96,11 +120,9 @@ void validate_shortPassword_reportsViolation() {
 }
 ```
 
-## Integration test template
+### Integration test template
 
-Choose a real boundary that could break, such as a database constraint, HTTP serialization or the security filter chain. For the registration example, use the fixture in `AuthenticationIT`: it starts Spring Boot on a random port, exposes a `RestTestClient` named `http`, and provisions PostgreSQL through Testcontainers. Docker must be running. The fixture supplies its own database and signing key.
-
-The first request establishes the precondition. The second must receive the conflict documented for that same email.
+Target real integration boundaries such as database constraints, HTTP serialization, or the security filter chain. [AuthenticationIT](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java) starts Spring Boot on a random port, exposes a `RestTestClient` named `http`, and provisions PostgreSQL via Testcontainers (Docker required).
 
 ```java
 @Test
@@ -121,13 +143,13 @@ void register_existingEmail_returnsConflict() {
 }
 ```
 
-Run the reference fixture with `./gradlew test --tests '*AuthenticationIT'`. [AuthenticationIT](../src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java)
+Run this fixture with `./gradlew test --tests '*AuthenticationIT'`.
 
-## System test template
+### System test template
 
-Record the build under test, deployment settings, client entry point, user journey and expected results. Use the same public interface a client uses. This checks packaging, configuration and service communication as well as application behavior.
+Record the build tag, deployment flags, entry point, user journey, and expected outputs. Call the same public interface that real clients use so packaging, configuration, and networking are verified together.
 
-**Log in with a newly registered account and receive a bearer token.** Start the Compose stack with a disposable database using the [Docker setup instructions](../README.md#deploy-with-docker). Wait for `/actuator/health` to return `UP`. The check below uses Bash, curl, jq and OpenSSL. Set `API_BASE_URL` if the published port differs from 8080.
+**Journey: Register a new member and log in for a bearer token.** Start the Compose stack with a disposable database ([Docker setup](../README.md#deploy-with-docker)), wait for `/actuator/health` to report `UP`, and run this script (requires `bash`, `curl`, `jq`, and `openssl`. Set `API_BASE_URL` if not `8080`):
 
 ```bash
 (
@@ -149,30 +171,38 @@ Record the build under test, deployment settings, client entry point, user journ
 )
 ```
 
-A zero exit status means both requests met their expectations. Each run creates one member in the disposable database. When adapting the case, replace the requests, expected status codes and body assertions together.
+Exit code `0` confirms both calls passed. Each run inserts one member into the disposable database.
 
-## Manual test template
+### Manual test template
 
-Copy this record into an issue or test report. Fill in the expected results before execution. Record the actual result for each step so another tester can reproduce a failure.
+Copy this table into an issue or test report. Fill in **Expected** results before running, and record **Actual** results at each step so another tester can reproduce failures.
 
-| Field | Fill in |
+| Field | What to record |
 | --- | --- |
-| Case and requirement | Operation, condition and expected result, plus the requirement being checked |
-| Build and environment | Commit or image tag, base URL, relevant flags, browser or client |
-| Preconditions and data | Starting state, user role and disposable fixtures |
-| Steps | Numbered actions, each with an expected and an actual result |
-| Outcome and evidence | Pass, fail or blocked, with a redacted response or screenshot and an issue link for failures |
-| Cleanup | Data or configuration to restore |
+| **Case and requirement** | Title using `operation_condition_expectedResult` plus requirement link |
+| **Build and environment** | Commit or image tag, base URL, active flags, browser or HTTP client |
+| **Preconditions and data** | Initial state, user role, and disposable test accounts |
+| **Steps** | Numbered actions with expected and actual outcomes per step |
+| **Outcome and evidence** | Pass, fail, or blocked, redacted response or screenshot, and issue link on failure |
+| **Cleanup** | Accounts or flags to restore after testing |
 
-**List users without a bearer token and see HTTP 401 in Swagger UI.** Use a disposable deployment with `SWAGGER_ENABLED=true` and a healthy database. Start in a private browser window with no bearer token. Record your observation in the last column.
+**Example: List users without a bearer token and verify HTTP `401` in Swagger UI.** Use a disposable deployment with `SWAGGER_ENABLED=true` and a healthy database. Open a private browser window with no stored token.
 
 | Step | Expected | Actual |
 | --- | --- | --- |
-| 1. Open `/api-docs` in the browser. | Swagger UI loads and displays the API operations. | |
-| 2. Expand `GET /users`. Select **Try it out**, keep the default pagination and select **Execute**. | The response panel shows HTTP 401 and `error.code` equals `UNAUTHORIZED`. | |
+| 1. Open `/api-docs` in the browser. | Swagger UI loads and lists the API operations. | |
+| 2. Expand `GET /users`, select **Try it out**, keep default pagination, and select **Execute**. | The response shows HTTP `401` and `error.code` equals `UNAUTHORIZED`. | |
 
-This case creates no user data. If you enabled Swagger for the check, restore the original flag and recreate the backend.
+This check creates no data. If you enabled Swagger only for testing, restore the original flag and recreate the backend container.
 
-## Running the automated suite
+---
 
-From the project root, run `./gradlew clean build` with Java 25 and Docker available. The build includes the ArchUnit package-boundary tests and creates the executable JAR. Open `build/reports/tests/test/index.html` for failures and assertion details. Run the deployed system check separately against the image you intend to release.
+## 7. Running the full automated suite
+
+From the repository root, with Java 25 and Docker running, execute:
+
+```sh
+./gradlew clean build
+```
+
+This runs all unit, integration, and ArchUnit package-boundary tests, then builds the executable JAR. Open `build/reports/tests/test/index.html` to inspect failures. Run system tests separately against the release Docker image.

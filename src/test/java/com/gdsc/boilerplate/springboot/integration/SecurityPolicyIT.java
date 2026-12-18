@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestComponent;
@@ -32,6 +33,7 @@ import tools.jackson.databind.JsonNode;
         "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "jwt.issuer=",
+        "management.endpoints.web.exposure.include=health,metrics",
         "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**",
         "security.public-paths=/actuator/health,/v3/api-docs/**,/swagger-ui/**,"
             + "/api-docs,/admin/**,/policy/read",
@@ -60,8 +62,16 @@ class SecurityPolicyIT {
     JwtTokens jwtTokens;
 
     @Test
+    void publicRead_requestThread_matchesVirtualThreadSetting(
+        @Value("${spring.threads.virtual.enabled}")
+        boolean virtual
+    ) {
+        http.get().uri("/policy/read").exchange().expectStatus().isOk()
+            .expectBody(Boolean.class).isEqualTo(virtual);
+    }
+
+    @Test
     void publicEndpoints_customRouteAndCorsSettings_applyConfiguredPolicy() {
-        http.get().uri("/policy/read").exchange().expectStatus().isOk();
         http.post().uri("/policy/public").headers(h -> {
             h.setBearerAuth("not-a-jwt");
             h.setOrigin("https://client.example");
@@ -92,7 +102,10 @@ class SecurityPolicyIT {
             h.setAccessControlRequestMethod(HttpMethod.POST);
         }).exchange().expectStatus().isForbidden()
             .expectHeader().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN);
+    }
 
+    @Test
+    void registrationIgnoresInvalidBearerToken() {
         http.post().uri("/auth/register").headers(h -> h.setBearerAuth("not-a-jwt"))
             .body(
                 Map.of(
@@ -110,6 +123,17 @@ class SecurityPolicyIT {
     }
 
     @Test
+    void logoutDoesNotRedirectOrExposeAnEndpoint() {
+        http.post().uri("/logout").exchange().expectStatus().isUnauthorized()
+            .expectHeader().doesNotExist(HttpHeaders.LOCATION)
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+        String token = createAndLogin("logout");
+        http.post().uri("/logout").headers(h -> h.setBearerAuth(token)).exchange()
+            .expectStatus().isNotFound().expectHeader().doesNotExist(HttpHeaders.LOCATION)
+            .expectBody().jsonPath("$.error.code").isEqualTo("NOT_FOUND");
+    }
+
+    @Test
     void userListingAndAdminRoutesRequireAdmin() {
         String member = createAndLogin("policy-member");
         String adminEmail = "policy-admin-" + System.nanoTime() + "@example.test";
@@ -124,24 +148,34 @@ class SecurityPolicyIT {
         String admin = login(adminEmail);
 
         http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth("not-a-jwt"))
-            .exchange().expectStatus().isUnauthorized();
+            .exchange().expectStatus().isUnauthorized()
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
         http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(member))
-            .exchange().expectStatus().isForbidden();
+            .exchange().expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("admin");
 
-        http.get().uri("/users").exchange().expectStatus().isUnauthorized();
+        http.get().uri("/users").exchange().expectStatus().isUnauthorized()
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
         http.get().uri("/users").headers(h -> h.setBearerAuth(member)).exchange().expectStatus()
-            .isForbidden();
+            .isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         http.get().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange().expectStatus()
             .isOk();
+        http.head().uri("/users").exchange().expectStatus().isUnauthorized();
+        http.head().uri("/users").headers(h -> h.setBearerAuth(member)).exchange()
+            .expectStatus().isForbidden();
+        http.head().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange()
+            .expectStatus().isOk();
         long adminId = database.queryForObject(
             "select id from users where email = ?",
             Long.class,
             adminEmail
         );
         http.delete().uri("/admin/users/{id}", adminId).headers(h -> h.setBearerAuth(admin))
-            .exchange().expectStatus().isForbidden();
+            .exchange().expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
             database.queryForObject(
                 "select count(*) from users where id = ?",
@@ -164,7 +198,8 @@ class SecurityPolicyIT {
             otherEmail
         );
         http.delete().uri("/admin/users/{id}", otherId).headers(h -> h.setBearerAuth(admin))
-            .exchange().expectStatus().isForbidden();
+            .exchange().expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
             database.queryForObject(
                 "select count(*) from users where id = ?",
@@ -173,18 +208,50 @@ class SecurityPolicyIT {
             )
         ).isOne();
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange()
-            .expectStatus().isForbidden();
-        http.get().uri("/not-a-route").exchange().expectStatus().isUnauthorized();
-        http.get().uri("/not-a-route").headers(h -> h.setBearerAuth(member)).exchange()
-            .expectStatus().isNotFound();
+            .expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
     }
 
     @Test
-    void onlyHealthIsPublicAndSwaggerToggleEnablesApiAndUiTogether() {
+    void unknownRoutesRequireAuthenticationBeforeReturningNotFound() {
+        String member = createAndLogin("unknown-route");
+        http.get().uri("/not-a-route").exchange().expectStatus().isUnauthorized()
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+        http.get().uri("/not-a-route").headers(h -> h.setBearerAuth(member)).exchange()
+            .expectStatus().isNotFound()
+            .expectBody().jsonPath("$.error.code").isEqualTo("NOT_FOUND");
+    }
+
+    @Test
+    void metrics_whenEnabled_requireAdminAndExposePoolUsage() {
+        String path = "/actuator/metrics/hikaricp.connections.active";
+        String member = createAndLogin("metrics");
+        http.get().uri(path).exchange().expectStatus().isUnauthorized()
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+        http.get().uri(path).headers(h -> h.setBearerAuth(member)).exchange()
+            .expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+
+        database.update(
+            "update users set role_id = (select id from role where name = 'ADMIN') where id = ?",
+            Long.parseLong(JWT.decode(member).getSubject())
+        );
+        http.get().uri(path).headers(h -> h.setBearerAuth(member)).exchange()
+            .expectStatus().isOk()
+            .expectBody().jsonPath("$.measurements[0].value").isNumber();
+    }
+
+    @Test
+    void onlyHealthIsPublic() {
         http.get().uri("/actuator/health").exchange().expectStatus().isOk();
         http.get().uri("/actuator/env")
             .headers(h -> h.setBearerAuth(createAndLogin("health-check"))).exchange()
-            .expectStatus().isNotFound();
+            .expectStatus().isNotFound()
+            .expectBody().jsonPath("$.error.code").isEqualTo("NOT_FOUND");
+    }
+
+    @Test
+    void swaggerToggleEnablesApiAndUiTogether() {
         http.get().uri("/v3/api-docs").exchange().expectStatus().isOk();
         http.get().uri("/api-docs").exchange().expectStatus().is3xxRedirection();
     }
@@ -203,7 +270,8 @@ class SecurityPolicyIT {
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         assertThat(jwtTokens.getUserIdFromToken(legacy)).isEqualTo(id);
         http.get().uri("/users").headers(h -> h.setBearerAuth(legacy)).exchange().expectStatus()
-            .isForbidden();
+            .isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
 
         String absentSubject = JWT.create()
             .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
@@ -238,7 +306,8 @@ class SecurityPolicyIT {
             Long.parseLong(JWT.decode(token).getSubject())
         );
         http.get().uri("/users").headers(h -> h.setBearerAuth(token)).exchange().expectStatus()
-            .isUnauthorized();
+            .isUnauthorized()
+            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
     }
 
     private void create(String email) {
@@ -274,8 +343,8 @@ class SecurityPolicyIT {
     @RestController
     static class PublicPostEndpoint {
         @GetMapping("/policy/read")
-        String publicRead() {
-            return "ok";
+        boolean publicRead() {
+            return Thread.currentThread().isVirtual();
         }
 
         @PostMapping("/policy/public")
