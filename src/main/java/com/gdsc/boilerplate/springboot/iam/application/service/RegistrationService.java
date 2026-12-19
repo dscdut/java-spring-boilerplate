@@ -5,7 +5,7 @@ import com.gdsc.boilerplate.springboot.iam.application.usecase.RegistrationUseCa
 import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.RoleRepository;
-import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserWriter;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class RegistrationService implements RegistrationUseCase {
 
-    private final UserWriter userWriter;
+    private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transactions;
@@ -43,6 +43,6 @@ public class RegistrationService implements RegistrationUseCase {
         }
 
         var user = User.register(fullName, email, passwordHash, memberRole);
-        return AccountView.from(userWriter.save(user));
+        return AccountView.from(userRepository.save(user));
     }
 }

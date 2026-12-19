@@ -1,5 +1,7 @@
 package com.gdsc.boilerplate.springboot.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
@@ -26,6 +28,7 @@ import java.nio.file.Path;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.data.repository.Repository;
 import org.springframework.web.bind.annotation.RestController;
 
 class ArchitectureTest {
@@ -56,6 +59,9 @@ class ArchitectureTest {
                 resideInAnyPackage(ROOT + ".bootstrap.."),
                 resideInAnyPackage(ROOT + ".*.infrastructure..")
             );
+    private static final DescribedPredicate<JavaClass> PERSISTENCE_REPOSITORIES =
+        resideInAnyPackage(ROOT + ".*.infrastructure.persistence..")
+            .and(assignableTo(Repository.class));
     private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS =
         noClasses()
             .that()
@@ -71,7 +77,7 @@ class ArchitectureTest {
                     "org.springframework.security.authentication..",
                     "jakarta.servlet.."
                 )
-                    .and(resideOutsideOfPackage(ROOT + ".*.infrastructure.persistence.."))
+                    .and(not(PERSISTENCE_REPOSITORIES))
             );
     private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB =
         noClasses()
@@ -244,6 +250,8 @@ class ArchitectureTest {
                 + "public final class BoundaryProbe {\n"
                 + "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens"
                 + " tokens;\n"
+                + "  com.gdsc.boilerplate.springboot.iam.infrastructure.persistence."
+                + "LoginCredentials credentials;\n"
                 + "}\n"
         );
         int compileResult =
@@ -266,7 +274,8 @@ class ArchitectureTest {
                 AssertionError.class
             );
         assertThat(violation).isNotNull();
-        assertThat(violation.getMessage()).contains("BoundaryProbe", "JwtTokens");
+        assertThat(violation.getMessage())
+            .contains("BoundaryProbe", "JwtTokens", "LoginCredentials");
 
         Path evidence = Path.of("build/reports/architecture-forbidden-probe.txt");
         Files.createDirectories(evidence.getParent());

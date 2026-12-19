@@ -7,14 +7,17 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -689,6 +692,29 @@ class AuthenticationIT {
             .getResponseBody();
 
         assertError(badId, "INVALID_REQUEST");
+    }
+
+    @Test
+    void unrelatedConstraintViolationReturnsSafe500AndRollsBack() {
+        String token = memberToken("constraint");
+        long userId = Long.parseLong(JWT.decode(token).getSubject());
+        String email = "constraint-update@example.test";
+        var failure = new ConstraintViolationException(
+            "sensitive database detail",
+            new SQLException(),
+            "fk_users_role"
+        );
+        doThrow(new DataIntegrityViolationException("write failed", failure))
+            .when(users).findAccountById(userId);
+
+        JsonNode error = http.put().uri("/users").headers(h -> h.setBearerAuth(token))
+            .body(Map.of("email", email, "full_name", "Updated Name"))
+            .exchange().expectStatus().isEqualTo(500).expectBody(JsonNode.class).returnResult()
+            .getResponseBody();
+
+        assertError(error, "INTERNAL_SERVER_ERROR");
+        assertThat(error.toString()).doesNotContain("sensitive", "fk_users_role");
+        assertThat(users.findByEmail(email)).isEmpty();
     }
 
     @Test
