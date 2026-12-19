@@ -5,18 +5,23 @@ import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailExcept
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
 import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
 import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice
+@Slf4j
+@RestControllerAdvice(basePackages = "com.gdsc.boilerplate.springboot.iam.infrastructure.web")
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RequiredArgsConstructor
 public class AccountErrorHandler {
@@ -31,7 +36,7 @@ public class AccountErrorHandler {
         return errors.error(HttpStatus.NOT_FOUND, PlatformErrorCode.NOT_FOUND);
     }
 
-    @ExceptionHandler(WriteConflictException.class)
+    @ExceptionHandler({WriteConflictException.class, OptimisticLockingFailureException.class})
     ResponseEntity<ApiErrorResponse> concurrentWrite() {
         return errors.error(HttpStatus.CONFLICT, AccountErrorCode.ACCOUNT_WRITE_CONFLICT);
     }
@@ -39,6 +44,18 @@ public class AccountErrorHandler {
     @ExceptionHandler(DuplicateEmailException.class)
     ResponseEntity<ApiErrorResponse> emailConflict() {
         return errors.error(HttpStatus.CONFLICT, AccountErrorCode.EMAIL_ALREADY_EXISTS);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ApiErrorResponse> constraintViolation(ConstraintViolationException error) {
+        if (User.EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(error.getConstraintName())) {
+            return emailConflict();
+        }
+        log.error("Unexpected account constraint violation", error);
+        return errors.error(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            PlatformErrorCode.INTERNAL_SERVER_ERROR
+        );
     }
 
     @ExceptionHandler(AdminDeletionDeniedException.class)

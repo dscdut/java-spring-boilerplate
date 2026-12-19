@@ -1,13 +1,17 @@
 package com.gdsc.boilerplate.springboot.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountAdminUseCase;
 import com.gdsc.boilerplate.springboot.iam.application.usecase.ProfileUseCase;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
+import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
@@ -358,6 +362,18 @@ class ProfileConcurrencyIT {
             )
         )
             .isEqualTo(roleId);
+    }
+
+    @Test
+    void unchangedProfileConflictsWhenAccountWasDeletedAfterLoading() {
+        String email = "deleted-unchanged@example.test";
+        long id = register(email, "Example123");
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+            User user = entityManager.find(User.class, id);
+            CompletableFuture.runAsync(() -> adminAccounts.delete(id)).join();
+            profiles.updateProfile(id, user.getFullname(), user.getEmail());
+        })).isInstanceOf(WriteConflictException.class);
     }
 
     @Test

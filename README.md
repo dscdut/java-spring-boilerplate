@@ -68,7 +68,7 @@ Production packages under `src/main/java/com/gdsc/boilerplate/springboot`:
 │   └── infrastructure/
 │       ├── bearer/       Incoming JWT filter and 401/403 handlers
 │       ├── login/        Spring Security credential authentication
-│       ├── persistence/  Spring Data queries, locking and write adapters
+│       ├── persistence/  Spring Data repositories for users and roles
 │       ├── token/        JWT signing, verification and configuration
 │       └── web/
 │           ├── registration/  Register a member
@@ -93,18 +93,19 @@ user ID as its principal and reads only the current role name from `UserReposito
 the IAM bearer filter into Spring Security. Keep module-independent config,
 HTTP types, audit fields and security helpers in `shared`.
 
-Web adapters call use-case interfaces. Application services use domain code
-and can call their own module's Spring Data repositories and write adapters
-directly. IAM uses ports for authentication and token generation. Keep HTTP
-types in the web adapter and persistence code in infrastructure. Domain
-entities can use JPA annotations and must remain independent of adapters.
+Web adapters call use-case interfaces. Application services own transactions
+and coordinate reads and writes. `UserRepository` and `RoleRepository` inherit
+CRUD operations from `JpaRepository` and declare only custom queries.
+IAM uses ports for authentication and token generation. Keep HTTP types
+in the web adapter and persistence code in infrastructure. Domain entities
+can use JPA annotations and must remain independent of adapters.
 
 ### Trace a registration
 
 1. [RegistrationController](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/registration/RegistrationController.java) receives `POST /auth/register`, validates the request and returns the HTTP response.
 2. [RegistrationService](src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java) computes the BCrypt hash before opening the write transaction. The transaction covers the role lookup and insert. PostgreSQL enforces email uniqueness on insert, including concurrent registrations.
 3. [User.register](src/main/java/com/gdsc/boilerplate/springboot/iam/domain/model/User.java) enforces the new account's role and password-hash rules.
-4. The service saves the user through [UserWriter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java) and [UserRepository](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java), flushing the write and translating a duplicate email into an account error.
+4. The service calls `userRepository.save(user)` and returns an `AccountView`. If the insert violates `uk_users_email`, [AccountErrorHandler](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/error/AccountErrorHandler.java) returns HTTP `409 EMAIL_ALREADY_EXISTS`.
 
 [UserTest](src/test/java/com/gdsc/boilerplate/springboot/iam/domain/model/UserTest.java) checks the domain rules. [AuthenticationIT](src/test/java/com/gdsc/boilerplate/springboot/integration/AuthenticationIT.java) exercises the HTTP contract against PostgreSQL. [ProfileConcurrencyIT](src/test/java/com/gdsc/boilerplate/springboot/integration/ProfileConcurrencyIT.java) checks competing writes against the same unique constraint.
 

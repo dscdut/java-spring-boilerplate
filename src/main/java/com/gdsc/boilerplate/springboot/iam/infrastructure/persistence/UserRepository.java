@@ -11,13 +11,18 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    @Query("""
+    String ACCOUNT_VIEW = """
         select new com.gdsc.boilerplate.springboot.iam.application.dto.AccountView(
             u.id, u.fullname, u.email, r.id, r.name
         )
-        from User u join u.role r order by u.id
-        """)
+        from User u join u.role r
+        """;
+
+    @Query(ACCOUNT_VIEW + "order by u.id")
     Page<AccountView> findAccounts(Pageable pageable);
+
+    @Query(ACCOUNT_VIEW + "where u.id = ?1")
+    Optional<AccountView> findAccountById(Long id);
 
     @Query("""
         select new com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.LoginCredentials(

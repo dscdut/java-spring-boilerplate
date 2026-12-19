@@ -69,7 +69,7 @@ If acquisition time rises, inspect transaction boundaries, slow SQL, and row loc
 
 ### Registration (`POST /auth/register`)
 - **Hash outside the transaction:** [RegistrationService][registration] computes the [BCrypt hash][bcrypt] before entering `TransactionTemplate.execute`. The database transaction only loads the seeded `MEMBER` role and inserts the new row. This keeps CPU-bound password hashing from inflating connection hold time.
-- **Let PostgreSQL arbitrate uniqueness:** Checking email existence with a separate `SELECT` adds a network round trip and still leaves a race window before `INSERT`. Instead, PostgreSQL enforces [`uk_users_email`][schema] on insert. [UserWriter][writer] flushes the insert and maps the constraint violation into an exception that [AccountErrorHandler][errors] turns into HTTP `409`.
+- **Let PostgreSQL arbitrate uniqueness:** Checking email existence with a separate `SELECT` adds a network round trip and still leaves a race window before `INSERT`. Instead, PostgreSQL enforces [`uk_users_email`][schema] on insert. [RegistrationService][registration] calls `userRepository.save(user)`. [AccountErrorHandler][errors] maps a violation of this constraint to HTTP `409 EMAIL_ALREADY_EXISTS`.
 - **Trade-off:** Duplicate registration attempts still pay the CPU cost of hashing the password.
 
 ### Login and bearer authentication (`POST /auth/login` & filter)
@@ -86,7 +86,7 @@ If acquisition time rises, inspect transaction boundaries, slow SQL, and row loc
 - **Dirty-field optimistic locking for updates:** [User][user] combines `@DynamicUpdate` with Hibernate's [dirty-field optimistic locking](https://docs.hibernate.org/orm/7.4/userguide/html_single/). Updates write only changed columns and verify their previous values in the SQL `WHERE` clause (excluding the [audit timestamp][audit], which changes on every write).
   - Concurrent updates to **different fields** (such as `full_name` and `role_id`) both commit.
   - Concurrent updates to the **same field** trigger a conflict rollback (`409`).
-  - After flushing, [UserWriter][writer] refreshes the row intentionally so the response includes any concurrent edit to another field.
+  - Hibernate detects changes to the managed user and automatically flushes them before the profile and admin services read the [account projection][queries]. This query includes concurrent edits to other fields in the response.
 - **Pessimistic write lock for deletion:** [AccountAdminService][admin] takes a pessimistic write lock before checking whether the target account is an admin. This serializes deletion against role promotion and may block concurrent writers. [ProfileConcurrencyIT][concurrency] verifies both commit orders.
 
 ---
@@ -149,7 +149,6 @@ Automated guardrails protect these decisions across refactors. [AccountPersisten
 [registration]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/application/service/RegistrationService.java
 [bcrypt]: ../src/main/java/com/gdsc/boilerplate/springboot/bootstrap/PasswordEncoderConfig.java
 [schema]: ../src/main/resources/db/changelog/sql/002-create-users-table.sql
-[writer]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserWriter.java
 [errors]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/web/error/AccountErrorHandler.java
 [details]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/login/AccountUserDetailsService.java
 [queries]: ../src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/persistence/UserRepository.java
