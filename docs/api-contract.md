@@ -87,6 +87,7 @@ Content-Type: application/json
 | The request body has malformed JSON | 400 | `INVALID_REQUEST` | Fix the JSON syntax and resubmit. |
 | One or more fields fail validation | 400 | `VALIDATION_FAILED` | Read `error.fields` to highlight the invalid inputs. |
 | The email is already registered | 409 | `EMAIL_ALREADY_EXISTS` | Prompt the user to log in or enter a different email. |
+| The write could not acquire a database lock | 503 | `ACCOUNT_LOCK_UNAVAILABLE` | Wait briefly before retrying. |
 
 **Repeat requests (Retry / Timeout):** If the first request created the account on the server but its response was lost, sending the exact same request again returns `409 EMAIL_ALREADY_EXISTS`. The client can then try logging in with the submitted credentials.
 
@@ -130,12 +131,16 @@ All application endpoints wrap JSON payloads inside a `data` object, except `HEA
   - For example, send `GET /users/cursor?page_size=10`. If `data.next_after_id` is `42`, send `GET /users/cursor?after_id=42&page_size=10` next.
   - The server returns only IDs greater than the supplied positive integer, in ascending order. Gaps and deletion of the previous row do not invalidate the cursor.
   - Stop when `next_after_id` is `null`. An empty result is `{"data":{"items":[],"next_after_id":null}}`.
+  - A non-numeric `after_id` returns `400 INVALID_REQUEST`. An out-of-range `after_id` or `page_size` returns `400 VALIDATION_FAILED` with the field code `OUT_OF_RANGE`.
   - This route omits the total. Each request sees its own database state. New rows can appear during the scan.
 - **Profile updates (`PUT /users` and `PUT /admin/users/{id}`):**
   - Both endpoints enforce the same `full_name` and `email` format rules as registration. Longer values return `400 VALIDATION_FAILED` with field code `INVALID_LENGTH`.
   - `PUT /users` identifies the account by the user ID inside the bearer token, so it continues to work after an email change. If another account owns the new email, the server returns `409 EMAIL_ALREADY_EXISTS`.
   - Admin updates check a changed email before they check the role. A duplicate email takes priority over a missing role.
   - If a demotion would remove the last admin, the API returns `409 LAST_ADMIN_REQUIRED` and rolls back all fields. Promote another admin first.
+- **Temporary lock contention (`503 ACCOUNT_LOCK_UNAVAILABLE`):**
+  - Registration, profile updates, admin updates and deletion roll back if the write cannot acquire a required database lock. Wait briefly and recheck the account before retrying.
+  - A demotion may time out before the service can check for another admin. Only a completed check can return `409 LAST_ADMIN_REQUIRED`.
 - **Login (`POST /auth/login`) and sign-out:**
   - Passwords longer than 72 UTF-8 bytes return the same `401` status as other invalid credentials. This prevents leaking password length rules. An unexpected failure while reading credentials returns `500 INTERNAL_SERVER_ERROR`, and clients can retry after recovery.
   - **Sign-out is client-side:** Discard the stored token on the client. The API has no logout endpoint or browser redirect. Existing tokens remain valid until their signed expiration time (`exp`).
@@ -170,3 +175,4 @@ Use `error.code` for programmatic handling and `error.message` for human-readabl
 | `409` | `ACCOUNT_WRITE_CONFLICT` | Another transaction modified or deleted the account first. |
 | `409` | `LAST_ADMIN_REQUIRED` | At least one account must keep the ADMIN role. |
 | `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+| `503` | `ACCOUNT_LOCK_UNAVAILABLE` | An account write could not acquire a database lock. |

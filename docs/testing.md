@@ -216,3 +216,10 @@ It counts Hibernate statements and HikariCP checkouts, including JWT authorizati
 Keep these requests sequential because the counters cover the whole application context.
 The [query tests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AccountPersistenceIT.java)
 check that fetching more accounts on a page does not add a query for each row.
+
+Run `./gradlew test --tests '*ProfileConcurrencyIT'` after changing write transactions.
+The suite uses a disposable database and five connections for the lock holder,
+three writers and the observer. It holds the admin role lock past the two-second
+test timeout to check `503 ACCOUNT_LOCK_UNAVAILABLE`. A separate race checks
+`409 LAST_ADMIN_REQUIRED` after the lock is released. Both verify the stored
+name, email and role after the failed demotion.

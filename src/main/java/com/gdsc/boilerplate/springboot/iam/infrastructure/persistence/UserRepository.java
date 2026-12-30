@@ -45,9 +45,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailAndIdNot(String email, Long id);
 
-    default boolean isEmailTaken(User user, String email) {
-        return !user.getEmail().equals(email) && existsByEmailAndIdNot(email, user.getId());
-    }
-
     boolean existsByRoleIdAndIdNot(Long roleId, Long id);
 }

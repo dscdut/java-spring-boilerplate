@@ -9,6 +9,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -217,12 +219,8 @@ class SecurityPolicyIT {
 
     @Test
     void cursorReturnsAnExclusiveIdAndStopsAtTheLastItem() {
-        String admin = createAndLogin("cursor-admin");
-        long adminId = Long.parseLong(JWT.decode(admin).getSubject());
-        database.update(
-            "update users set role_id = (select id from role where name = 'ADMIN') where id = ?",
-            adminId
-        );
+        String admin = createCursorAdmin();
+        long adminId = jwtTokens.getUserIdFromToken(admin);
         create("cursor-last@example.test");
         var ids = database.queryForList("select id from users order by id", Long.class);
         String path = "/users/cursor?page_size=1";
@@ -241,11 +239,25 @@ class SecurityPolicyIT {
         assertThat(last.at("/data/next_after_id").isNull()).isTrue();
         http.get().uri(path + "&after_id={id}", ids.getLast()).headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isOk().expectBody().jsonPath("$.data.items").isEmpty();
-        var invalidParams = List.of("after_id=0", "after_id=x", "page_size=0", "page_size=101");
-        for (String invalid : invalidParams) {
-            http.get().uri("/users/cursor?" + invalid).headers(h -> h.setBearerAuth(admin))
-                .exchange().expectStatus().isBadRequest();
-        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"after_id, 0", "page_size, 0", "page_size, 101"})
+    void cursor_outOfRange_reportsInvalidField(String field, int value) {
+        String admin = createCursorAdmin();
+        http.get().uri("/users/cursor?" + field + "=" + value)
+            .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isBadRequest()
+            .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+            .jsonPath("$.error.fields[0].field").isEqualTo(field)
+            .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void cursor_nonNumericId_returnsInvalidRequest() {
+        String admin = createCursorAdmin();
+        http.get().uri("/users/cursor?after_id=x").headers(h -> h.setBearerAuth(admin))
+            .exchange().expectStatus().isBadRequest()
+            .expectBody().jsonPath("$.error.code").isEqualTo("INVALID_REQUEST");
     }
 
     @Test
@@ -344,6 +356,15 @@ class SecurityPolicyIT {
         http.get().uri("/users").headers(h -> h.setBearerAuth(token)).exchange().expectStatus()
             .isUnauthorized()
             .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+    }
+
+    private String createCursorAdmin() {
+        String token = createAndLogin("cursor-admin");
+        database.update(
+            "update users set role_id = (select id from role where name = 'ADMIN') where id = ?",
+            jwtTokens.getUserIdFromToken(token)
+        );
+        return token;
     }
 
     private void create(String email) {

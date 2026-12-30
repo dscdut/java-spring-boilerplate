@@ -3,6 +3,11 @@ package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 import com.gdsc.boilerplate.springboot.shared.http.error.ErrorDescriptor;
 
 public enum AccountErrorCode implements ErrorDescriptor {
+    ACCOUNT_LOCK_UNAVAILABLE(
+        "ACCOUNT_LOCK_UNAVAILABLE",
+        "error.account_lock_unavailable",
+        "The account is temporarily busy. Try again later."
+    ),
     ACCOUNT_WRITE_CONFLICT(
         "ACCOUNT_WRITE_CONFLICT",
         "error.account_write_conflict",

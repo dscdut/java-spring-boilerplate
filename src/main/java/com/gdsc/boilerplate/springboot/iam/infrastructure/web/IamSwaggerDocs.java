@@ -13,6 +13,7 @@ class IamSwaggerDocs {
 
     private static final String CONCURRENT_EMAIL_CONFLICT =
         "Email already exists or a concurrent account write conflicted";
+    private static final String LOCK_UNAVAILABLE = "ACCOUNT_LOCK_UNAVAILABLE";
     private static final Consumer<OpenApiResponseSpec> LIST_USERS =
         spec -> spec
             .ok("Users returned")
@@ -27,7 +28,8 @@ class IamSwaggerDocs {
             .error("400", "Invalid user id")
             .error("401", "Authentication required")
             .error("403", "Forbidden")
-            .error("404", "User not found"),
+            .error("404", "User not found")
+            .error("503", LOCK_UNAVAILABLE),
         "updateUser_1",
         spec -> spec
             .ok("User updated")
@@ -35,7 +37,8 @@ class IamSwaggerDocs {
             .error("401", "Authentication required")
             .error("403", "Forbidden")
             .error("404", "User not found")
-            .error("409", "Duplicate email, concurrent write conflict or LAST_ADMIN_REQUIRED"),
+            .error("409", "Duplicate email, concurrent write conflict or LAST_ADMIN_REQUIRED")
+            .error("503", LOCK_UNAVAILABLE),
         "filterUser",
         LIST_USERS,
         "listUsersAfter",
@@ -52,12 +55,14 @@ class IamSwaggerDocs {
             .error("400", "Invalid request")
             .error("401", "Authentication required")
             .error("403", "Forbidden")
-            .error("409", CONCURRENT_EMAIL_CONFLICT),
+            .error("409", CONCURRENT_EMAIL_CONFLICT)
+            .error("503", LOCK_UNAVAILABLE),
         "registrationRequest",
         spec -> spec
             .created("Registration successful")
             .error("400", "Invalid request")
             .error("409", "Email already exists")
+            .error("503", LOCK_UNAVAILABLE)
     );
 
     @Bean

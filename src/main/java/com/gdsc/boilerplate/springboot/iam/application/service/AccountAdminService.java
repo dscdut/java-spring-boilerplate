@@ -34,7 +34,7 @@ public class AccountAdminService implements AccountAdminUseCase {
     @Transactional
     public AccountView update(Long id, String fullName, String email, Long roleId) {
         User user = userRepository.findById(id).orElseThrow(UserNotFoundException::new);
-        if (userRepository.isEmailTaken(user, email)) {
+        if (!user.getEmail().equals(email) && userRepository.existsByEmailAndIdNot(email, id)) {
             throw new DuplicateEmailException();
         }
         var role = roleRepository.findById(roleId).orElseThrow(RoleNotFoundException::new);

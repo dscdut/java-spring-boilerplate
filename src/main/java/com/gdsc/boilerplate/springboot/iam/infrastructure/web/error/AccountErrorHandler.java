@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,6 +41,12 @@ public class AccountErrorHandler {
     @ExceptionHandler({WriteConflictException.class, OptimisticLockingFailureException.class})
     ResponseEntity<ApiErrorResponse> concurrentWrite() {
         return errors.error(HttpStatus.CONFLICT, AccountErrorCode.ACCOUNT_WRITE_CONFLICT);
+    }
+
+    @ExceptionHandler(CannotAcquireLockException.class)
+    ResponseEntity<ApiErrorResponse> lockUnavailable() {
+        return errors
+            .error(HttpStatus.SERVICE_UNAVAILABLE, AccountErrorCode.ACCOUNT_LOCK_UNAVAILABLE);
     }
 
     @ExceptionHandler(DuplicateEmailException.class)

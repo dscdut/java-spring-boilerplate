@@ -146,7 +146,14 @@ Both list routes fetch accounts and their roles in a single query.
 `GET /users/cursor` fetches up to one extra row to detect the next page
 and skips the count. See the [pagination rules](docs/api-contract.md#4-current-route-reference-and-core-rules).
 
-Cover the filter and pagination through HTTP in `src/test/java/com/gdsc/boilerplate/springboot/integration`. Run `./gradlew test --tests '*AuthenticationIT'`. For a new domain rule, put its unit test in the matching `iam/domain` test package.
+Cover filters and pagination in the HTTP integration tests. Check access rules,
+cursor errors and the number of SQL statements together.
+
+```sh
+./gradlew test --tests '*AuthenticationIT' --tests '*SecurityPolicyIT' --tests '*AccountPersistenceIT'
+```
+
+For a new domain rule, put its unit test in the matching `iam/domain` test package.
 
 ### Adding a bounded context
 

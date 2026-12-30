@@ -68,6 +68,14 @@ class OpenApiIT {
 
         JsonNode profile = paths.path("/users").path("put");
         assertThat(profile.path("responses").has("409")).isTrue();
+        for (var responses : new JsonNode[]{
+            deleteResponses, updateResponses, profile.path("responses"),
+            paths.path("/auth/register").path("post").path("responses")
+        }) {
+            assertThat(responses.at("/503/description").asString())
+                .contains("ACCOUNT_LOCK_UNAVAILABLE");
+            assertThat(responses.at("/503/content").toString()).contains("ApiErrorResponse");
+        }
         assertThat(profile.path("operationId").asString()).isEqualTo("updateUser");
         assertThat(
             profile.path("requestBody").path("content").path("application/json")

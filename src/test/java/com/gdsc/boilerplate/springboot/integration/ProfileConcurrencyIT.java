@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -33,9 +34,15 @@ import tools.jackson.databind.JsonNode;
         "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
         "spring.datasource.username=test",
         "spring.datasource.password=test",
-        "jwt.secretKey=test-only-signing-key-for-integration-tests"
+        "jwt.secretKey=test-only-signing-key-for-integration-tests",
+        // One lock holder, three writers and one observer of pg_locks.
+        "DB_POOL_SIZE=5",
+        "DB_CONNECTION_TIMEOUT_MS=6000",
+        "DB_STATEMENT_TIMEOUT=12s",
+        "DB_LOCK_TIMEOUT=2s"
     })
 @AutoConfigureRestTestClient
+@Sql(statements = "delete from users", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class ProfileConcurrencyIT {
 
     @Autowired
@@ -166,13 +173,8 @@ class ProfileConcurrencyIT {
     void adminCanKeepEmailAndRole() {
         String password = "Example123";
         long adminId = register("profile-admin@example.test", password);
-        database.update(
-            """
-                update users set role_id = (select id from role where name = 'ADMIN')
-                where id = ?
-                """,
-            adminId
-        );
+        long adminRole = roleId("ADMIN");
+        database.update("update users set role_id = ? where id = ?", adminRole, adminId);
         String adminToken = login("profile-admin@example.test", password);
         http.put()
             .uri("/admin/users/{id}", adminId)
@@ -184,10 +186,7 @@ class ProfileConcurrencyIT {
                     "full_name",
                     "Admin Updated",
                     "role_id",
-                    database.queryForObject(
-                        "select id from role where name = 'ADMIN'",
-                        Long.class
-                    )
+                    adminRole
                 )
             )
             .exchange()
@@ -206,28 +205,19 @@ class ProfileConcurrencyIT {
 
     @Test
     void concurrentDemotionsPreserveTheLastAdmin() throws Exception {
-        long memberRole = database.queryForObject(
-            "select id from role where name = 'MEMBER'",
-            Long.class
-        );
+        long memberRole = roleId("MEMBER");
         String firstEmail = "first-admin@example.test";
         String secondEmail = "second-admin@example.test";
         long first = register(firstEmail, "Example123");
         long second = register(secondEmail, "Example123");
-        long adminRole = adminRoleId();
-        database.update("update users set role_id = ? where role_id = ?", memberRole, adminRole);
+        long adminRole = roleId("ADMIN");
         database
             .update("update users set role_id = ? where id in (?, ?)", adminRole, first, second);
         String token = login(secondEmail, "Example123");
 
         runOverlapping(
             () -> adminAccounts.update(first, "Profile User", firstEmail, memberRole),
-            () -> http.put().uri("/admin/users/{id}", second)
-                .headers(h -> h.setBearerAuth(token))
-                .body(
-                    Map.of("full_name", "Edited Admin", "email", secondEmail, "role_id", memberRole)
-                )
-                .exchange().expectStatus().isEqualTo(409)
+            () -> demote(second, token, memberRole).expectStatus().isEqualTo(409)
                 .expectBody().jsonPath("$.error.code").isEqualTo("LAST_ADMIN_REQUIRED")
         );
 
@@ -235,6 +225,54 @@ class ProfileConcurrencyIT {
             database.queryForList("select id from users where role_id = ?", Long.class, adminRole)
         )
             .containsExactly(second);
+        assertUnchangedAdmin(second, secondEmail, adminRole);
+    }
+
+    @Test
+    void demoteAdmin_roleLockTimesOut_returnsUnavailableAndRollsBack() {
+        String email = "locked-admin@example.test";
+        String token = createAdminToken(email);
+        long id =
+            database.queryForObject("select id from users where email = ?", Long.class, email);
+        long adminRole = roleId("ADMIN");
+        long memberRole = roleId("MEMBER");
+
+        transactions.executeWithoutResult(status -> {
+            database.queryForObject(
+                "select id from role where id = ? for update",
+                Long.class,
+                adminRole
+            );
+            demote(id, token, memberRole).expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.error.code").isEqualTo("ACCOUNT_LOCK_UNAVAILABLE");
+        });
+
+        assertUnchangedAdmin(id, email, adminRole);
+    }
+
+    private RestTestClient.ResponseSpec demote(long id, String token, long memberRole) {
+        return http.put().uri("/admin/users/{id}", id)
+            .headers(h -> h.setBearerAuth(token))
+            .body(
+                Map.of(
+                    "full_name",
+                    "Edited Admin",
+                    "email",
+                    "renamed-admin@example.test",
+                    "role_id",
+                    memberRole
+                )
+            )
+            .exchange();
+    }
+
+    private void assertUnchangedAdmin(long id, String email, long adminRole) {
+        assertThat(
+            database.queryForMap("select fullname, email, role_id from users where id = ?", id)
+        )
+            .containsEntry("fullname", "Profile User")
+            .containsEntry("email", email)
+            .containsEntry("role_id", adminRole);
     }
 
     @Test
@@ -274,7 +312,7 @@ class ProfileConcurrencyIT {
         long id = register(email, "Example123");
         String token = login(email, "Example123");
 
-        long roleId = adminRoleId();
+        long roleId = roleId("ADMIN");
         runOverlapping(
             () -> adminAccounts.update(id, "Profile User", email, roleId),
             () -> http.put()
@@ -372,7 +410,7 @@ class ProfileConcurrencyIT {
         String email = "promoted-target@example.test";
         long id = register(email, "Example123");
         String actor = createAdminToken("delete-actor@example.test");
-        long roleId = adminRoleId();
+        long roleId = roleId("ADMIN");
 
         runOverlapping(
             () -> adminAccounts.update(id, "Promoted Member", email, roleId),
@@ -414,7 +452,7 @@ class ProfileConcurrencyIT {
         String email = "deleted-target@example.test";
         long id = register(email, "Example123");
         String actor = createAdminToken("promotion-actor@example.test");
-        long roleId = adminRoleId();
+        long roleId = roleId("ADMIN");
 
         runOverlapping(
             () -> adminAccounts.delete(id),
@@ -499,13 +537,13 @@ class ProfileConcurrencyIT {
         }
     }
 
-    private long adminRoleId() {
-        return database.queryForObject("select id from role where name = 'ADMIN'", Long.class);
+    private long roleId(String name) {
+        return database.queryForObject("select id from role where name = ?", Long.class, name);
     }
 
     private String createAdminToken(String email) {
         long id = register(email, "Example123");
-        database.update("update users set role_id = ? where id = ?", adminRoleId(), id);
+        database.update("update users set role_id = ? where id = ?", roleId("ADMIN"), id);
         return login(email, "Example123");
     }
 
@@ -515,16 +553,9 @@ class ProfileConcurrencyIT {
         long memberId = register("cross-path-member@example.test", password);
         String memberToken = login("cross-path-member@example.test", password);
         long adminId = register("cross-path-admin@example.test", password);
-        database.update(
-            """
-                update users set role_id = (select id from role where name = 'ADMIN')
-                where id = ?
-                """,
-            adminId
-        );
+        long adminRoleId = roleId("ADMIN");
+        database.update("update users set role_id = ? where id = ?", adminRoleId, adminId);
         String adminToken = login("cross-path-admin@example.test", password);
-        long adminRoleId =
-            database.queryForObject("select id from role where name = 'ADMIN'", Long.class);
         String contestedEmail = "cross-path-shared@example.test";
 
         try (var pool = Executors.newFixedThreadPool(3);
