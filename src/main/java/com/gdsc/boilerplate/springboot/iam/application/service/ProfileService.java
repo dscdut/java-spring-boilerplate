@@ -2,7 +2,6 @@ package com.gdsc.boilerplate.springboot.iam.application.service;
 
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.usecase.ProfileUseCase;
-import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
@@ -24,9 +23,6 @@ public class ProfileService implements ProfileUseCase {
             userRepository
                 .findById(authenticatedUserId)
                 .orElseThrow(UserNotFoundException::new);
-        if (userRepository.existsByEmailAndIdNot(email, authenticatedUserId)) {
-            throw new DuplicateEmailException();
-        }
         user.updateProfile(fullName, email);
 
         return userRepository.findAccountById(authenticatedUserId)

@@ -2,7 +2,8 @@ package com.gdsc.boilerplate.springboot.iam.infrastructure.web;
 
 public final class ValidationPatterns {
 
-    public static final String FULL_NAME_REGEXP = "^[a-zA-Z]+([ '-][a-zA-Z]+)*$";
+    // The first character and the character after each separator must be letters.
+    public static final String FULL_NAME_REGEXP = "^\\p{L}(?!.*[ '-](?!\\p{L}))[\\p{L}\\p{M} '-]*$";
     // Keep the existing local-part characters and enforce DNS label boundaries.
     public static final String EMAIL_REGEXP =
         "^(?![.])(?!.*[.][.@])[a-zA-Z0-9._%+-]+@(?=.{1,253}$)"

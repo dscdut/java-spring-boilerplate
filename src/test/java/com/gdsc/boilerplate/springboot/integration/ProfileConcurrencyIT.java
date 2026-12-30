@@ -205,6 +205,39 @@ class ProfileConcurrencyIT {
     }
 
     @Test
+    void concurrentDemotionsPreserveTheLastAdmin() throws Exception {
+        long memberRole = database.queryForObject(
+            "select id from role where name = 'MEMBER'",
+            Long.class
+        );
+        String firstEmail = "first-admin@example.test";
+        String secondEmail = "second-admin@example.test";
+        long first = register(firstEmail, "Example123");
+        long second = register(secondEmail, "Example123");
+        long adminRole = adminRoleId();
+        database.update("update users set role_id = ? where role_id = ?", memberRole, adminRole);
+        database
+            .update("update users set role_id = ? where id in (?, ?)", adminRole, first, second);
+        String token = login(secondEmail, "Example123");
+
+        runOverlapping(
+            () -> adminAccounts.update(first, "Profile User", firstEmail, memberRole),
+            () -> http.put().uri("/admin/users/{id}", second)
+                .headers(h -> h.setBearerAuth(token))
+                .body(
+                    Map.of("full_name", "Edited Admin", "email", secondEmail, "role_id", memberRole)
+                )
+                .exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.error.code").isEqualTo("LAST_ADMIN_REQUIRED")
+        );
+
+        assertThat(
+            database.queryForList("select id from users where role_id = ?", Long.class, adminRole)
+        )
+            .containsExactly(second);
+    }
+
+    @Test
     void concurrentProfileUpdatesHaveOneEmailOwner() throws Exception {
         String password = "Example123";
         register("race-one@example.test", password);

@@ -3,9 +3,11 @@ package com.gdsc.boilerplate.springboot.iam.application.service;
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.usecase.AccountAdminUseCase;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.LastAdminRequiredException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
+import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.RoleRepository;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
@@ -32,10 +34,19 @@ public class AccountAdminService implements AccountAdminUseCase {
     @Transactional
     public AccountView update(Long id, String fullName, String email, Long roleId) {
         User user = userRepository.findById(id).orElseThrow(UserNotFoundException::new);
-        if (userRepository.existsByEmailAndIdNot(email, id)) {
+        if (userRepository.isEmailTaken(user, email)) {
             throw new DuplicateEmailException();
         }
         var role = roleRepository.findById(roleId).orElseThrow(RoleNotFoundException::new);
+        var currentRole = user.getRole();
+        if (AccountPolicy.ADMIN.equals(currentRole.getName())
+            && !roleId.equals(currentRole.getId())) {
+            // Serialize demotions before checking for another admin in a fresh statement.
+            roleRepository.findLockedById(currentRole.getId());
+            if (!userRepository.existsByRoleIdAndIdNot(currentRole.getId(), id)) {
+                throw new LastAdminRequiredException();
+            }
+        }
         user.updateProfile(fullName, email);
         user.assignRole(role);
 

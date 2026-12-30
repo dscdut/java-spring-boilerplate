@@ -36,11 +36,12 @@ class OpenApiIT {
             "/auth/login",
             "/auth/register",
             "/users",
+            "/users/cursor",
             "/admin/users/{id}"
         );
         assertThat(api.path("security").isMissingNode()).isTrue();
         assertThat(paths.properties().stream().mapToInt(entry -> entry.getValue().size()).sum())
-            .isEqualTo(6);
+            .isEqualTo(7);
         assertThat(paths.path("/auth/login").path("post").path("security").isMissingNode())
             .isTrue();
         assertThat(paths.path("/auth/register").path("post").path("security").isMissingNode())
@@ -48,7 +49,7 @@ class OpenApiIT {
         assertThat(paths.path("/auth/login").path("post").path("responses").has("401")).isTrue();
         assertThat(paths.path("/auth/register").path("post").path("responses").has("409")).isTrue();
 
-        for (String path : new String[]{"/admin/users/{id}", "/users"}) {
+        for (String path : new String[]{"/admin/users/{id}", "/users", "/users/cursor"}) {
             paths.path(path).properties().forEach(
                 method -> assertThat(method.getValue().path("security").isArray()).isTrue()
             );
@@ -62,7 +63,8 @@ class OpenApiIT {
         JsonNode updateResponses = admin.path("put").path("responses");
         assertThat(updateResponses.has("401")).isTrue();
         assertThat(updateResponses.has("403")).isTrue();
-        assertThat(updateResponses.has("409")).isTrue();
+        assertThat(updateResponses.at("/409/description").asString())
+            .contains("LAST_ADMIN_REQUIRED");
 
         JsonNode profile = paths.path("/users").path("put");
         assertThat(profile.path("responses").has("409")).isTrue();
@@ -98,9 +100,18 @@ class OpenApiIT {
             "ApiResponseUpdateUserResponse"
         );
         assertResponseSchema(paths, "/users", "get", "200", "ApiResponsePageDtoUserInfoResponse");
+        assertResponseSchema(
+            paths,
+            "/users/cursor",
+            "get",
+            "200",
+            "ApiResponseAccountCursorResponse"
+        );
+        assertThat(schemas.path("AccountCursorResponse").path("properties").propertyNames())
+            .containsExactlyInAnyOrder("items", "next_after_id");
         assertResponseSchema(paths, "/users", "put", "200", "ApiResponseUpdateUserResponse");
 
-        for (String path : new String[]{"/admin/users/{id}", "/users"}) {
+        for (String path : new String[]{"/admin/users/{id}", "/users", "/users/cursor"}) {
             for (var operation : paths.path(path).properties()) {
                 for (var response : operation.getValue().path("responses").properties()) {
                     if (response.getKey().matches("4[0-9]{2}")) {

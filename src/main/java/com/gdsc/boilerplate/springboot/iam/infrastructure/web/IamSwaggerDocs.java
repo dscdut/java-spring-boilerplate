@@ -13,6 +13,12 @@ class IamSwaggerDocs {
 
     private static final String CONCURRENT_EMAIL_CONFLICT =
         "Email already exists or a concurrent account write conflicted";
+    private static final Consumer<OpenApiResponseSpec> LIST_USERS =
+        spec -> spec
+            .ok("Users returned")
+            .error("400", "Invalid pagination")
+            .error("401", "Authentication required")
+            .error("403", "Forbidden");
 
     private static final Map<String, Consumer<OpenApiResponseSpec>> ENDPOINT_RESPONSES = Map.of(
         "deleteUser",
@@ -29,13 +35,11 @@ class IamSwaggerDocs {
             .error("401", "Authentication required")
             .error("403", "Forbidden")
             .error("404", "User not found")
-            .error("409", CONCURRENT_EMAIL_CONFLICT),
+            .error("409", "Duplicate email, concurrent write conflict or LAST_ADMIN_REQUIRED"),
         "filterUser",
-        spec -> spec
-            .ok("Users returned")
-            .error("400", "Invalid pagination")
-            .error("401", "Authentication required")
-            .error("403", "Forbidden"),
+        LIST_USERS,
+        "listUsersAfter",
+        LIST_USERS,
         "loginRequest",
         spec -> spec
             .ok("Login successful")

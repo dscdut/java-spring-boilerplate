@@ -45,12 +45,32 @@ public class AccountListController {
         );
 
         var result = accountListService.getPage(pageable);
-        var items = result.getContent().stream()
-            .map(UserMapper.INSTANCE::convertToUserInfoResponse)
-            .toList();
+        var items = UserMapper.INSTANCE.toUserInfoResponses(result.getContent());
 
         return ResponseEntity.ok(
             new ApiResponse<>(new PageDto<>(result.getTotalElements(), items))
         );
+    }
+
+    @GetMapping("/cursor")
+    @Operation(operationId = "listUsersAfter", tags = "user")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<ApiResponse<AccountCursorResponse>> listUsersAfter(
+        @Positive(message = "{greater_zero}")
+        @RequestParam(name = "after_id", required = false)
+        Long afterId,
+        @Positive(message = "{greater_zero}")
+        @RequestParam(name = "page_size", defaultValue = "${app.pagination.default-page-size}")
+        int pageSize
+    ) {
+        var pageable = Pagination.toPageable(
+            1,
+            pageSize,
+            appProperties.getPagination().getMaxPageSize()
+        );
+        var result = accountListService.getAfter(afterId == null ? 0L : afterId, pageable);
+        var items = UserMapper.INSTANCE.toUserInfoResponses(result.getContent());
+        Long nextAfterId = result.hasNext() ? items.getLast().id() : null;
+        return ResponseEntity.ok(new ApiResponse<>(new AccountCursorResponse(items, nextAfterId)));
     }
 }

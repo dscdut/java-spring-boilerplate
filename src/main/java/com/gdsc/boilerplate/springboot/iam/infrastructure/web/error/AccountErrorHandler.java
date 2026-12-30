@@ -2,6 +2,7 @@ package com.gdsc.boilerplate.springboot.iam.infrastructure.web.error;
 
 import com.gdsc.boilerplate.springboot.iam.domain.exception.AdminDeletionDeniedException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.DuplicateEmailException;
+import com.gdsc.boilerplate.springboot.iam.domain.exception.LastAdminRequiredException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.RoleNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.UserNotFoundException;
 import com.gdsc.boilerplate.springboot.iam.domain.exception.WriteConflictException;
@@ -44,6 +45,11 @@ public class AccountErrorHandler {
     @ExceptionHandler(DuplicateEmailException.class)
     ResponseEntity<ApiErrorResponse> emailConflict() {
         return errors.error(HttpStatus.CONFLICT, AccountErrorCode.EMAIL_ALREADY_EXISTS);
+    }
+
+    @ExceptionHandler(LastAdminRequiredException.class)
+    ResponseEntity<ApiErrorResponse> lastAdminRequired() {
+        return errors.error(HttpStatus.CONFLICT, AccountErrorCode.LAST_ADMIN_REQUIRED);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)

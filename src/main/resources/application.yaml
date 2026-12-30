@@ -9,7 +9,12 @@ spring:
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
     hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
+      # The last-admin check needs a new snapshot after the role lock.
+      transaction-isolation: TRANSACTION_READ_COMMITTED
       data-source-properties:
+        options: -c statement_timeout=${DB_STATEMENT_TIMEOUT:15s} -c lock_timeout=${DB_LOCK_TIMEOUT:3s}
         # PostgreSQL can include the actual email in unique constraint errors.
         logServerErrorDetail: false
   liquibase:
@@ -61,8 +66,13 @@ springdoc:
 management:
   endpoint:
     health:
+      access: read-only
       show-details: never
+    metrics:
+      access: read-only
   endpoints:
+    access:
+      default: none
     web:
       exposure:
         include: health

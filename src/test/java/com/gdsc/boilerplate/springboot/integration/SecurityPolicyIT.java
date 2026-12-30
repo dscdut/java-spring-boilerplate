@@ -33,10 +33,11 @@ import tools.jackson.databind.JsonNode;
         "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "jwt.issuer=",
-        "management.endpoints.web.exposure.include=health,metrics",
-        "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**",
+        "management.endpoints.web.exposure.include=health,metrics,env",
+        "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**,"
+            + "/users/cursor",
         "security.public-paths=/actuator/health,/v3/api-docs/**,/swagger-ui/**,"
-            + "/api-docs,/admin/**,/policy/read",
+            + "/api-docs,/admin/**,/policy/read,/users/cursor",
         "security.cors.allowed-origins=https://client.example",
         "security.cors.allowed-methods=GET,POST,OPTIONS",
         "security.cors.allowed-headers=Authorization,Content-Type,X-Policy-Test",
@@ -156,18 +157,20 @@ class SecurityPolicyIT {
         http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("admin");
 
-        http.get().uri("/users").exchange().expectStatus().isUnauthorized()
-            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
-        http.get().uri("/users").headers(h -> h.setBearerAuth(member)).exchange().expectStatus()
-            .isForbidden()
-            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
-        http.get().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange().expectStatus()
-            .isOk();
-        http.head().uri("/users").exchange().expectStatus().isUnauthorized();
-        http.head().uri("/users").headers(h -> h.setBearerAuth(member)).exchange()
-            .expectStatus().isForbidden();
-        http.head().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange()
-            .expectStatus().isOk();
+        for (String path : List.of("/users", "/users/cursor")) {
+            http.get().uri(path).exchange().expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+            http.get().uri(path).headers(h -> h.setBearerAuth(member)).exchange().expectStatus()
+                .isForbidden()
+                .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+            http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange().expectStatus()
+                .isOk();
+            http.head().uri(path).exchange().expectStatus().isUnauthorized();
+            http.head().uri(path).headers(h -> h.setBearerAuth(member)).exchange()
+                .expectStatus().isForbidden();
+            http.head().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
+                .expectStatus().isOk();
+        }
         long adminId = database.queryForObject(
             "select id from users where email = ?",
             Long.class,
@@ -210,6 +213,39 @@ class SecurityPolicyIT {
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange()
             .expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+    }
+
+    @Test
+    void cursorReturnsAnExclusiveIdAndStopsAtTheLastItem() {
+        String admin = createAndLogin("cursor-admin");
+        long adminId = Long.parseLong(JWT.decode(admin).getSubject());
+        database.update(
+            "update users set role_id = (select id from role where name = 'ADMIN') where id = ?",
+            adminId
+        );
+        create("cursor-last@example.test");
+        var ids = database.queryForList("select id from users order by id", Long.class);
+        String path = "/users/cursor?page_size=1";
+        JsonNode first = http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
+            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertThat(first.path("data").propertyNames())
+            .containsExactlyInAnyOrder("items", "next_after_id");
+        assertThat(first.at("/data/items").size()).isOne();
+        assertThat(first.at("/data/items/0/id").longValue()).isEqualTo(ids.getFirst());
+        assertThat(first.at("/data/next_after_id").longValue()).isEqualTo(ids.getFirst());
+
+        JsonNode last = http.get().uri(path + "&after_id={id}", adminId)
+            .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk()
+            .expectBody(JsonNode.class).returnResult().getResponseBody();
+        assertThat(last.at("/data/items/0/id").longValue()).isEqualTo(ids.getLast());
+        assertThat(last.at("/data/next_after_id").isNull()).isTrue();
+        http.get().uri(path + "&after_id={id}", ids.getLast()).headers(h -> h.setBearerAuth(admin))
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.data.items").isEmpty();
+        var invalidParams = List.of("after_id=0", "after_id=x", "page_size=0", "page_size=101");
+        for (String invalid : invalidParams) {
+            http.get().uri("/users/cursor?" + invalid).headers(h -> h.setBearerAuth(admin))
+                .exchange().expectStatus().isBadRequest();
+        }
     }
 
     @Test

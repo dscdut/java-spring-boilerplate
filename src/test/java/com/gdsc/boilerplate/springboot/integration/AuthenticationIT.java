@@ -121,11 +121,12 @@ class AuthenticationIT {
     void registeredMemberCanLogInAndUpdateTheirProfileWithTheIssuedToken() {
         String email = "member.test+tag@foo-bar.example.test";
         String password = "Example123";
+        String fullName = "Nguyễn Văn An";
         Map<String, String> registration = Map.of(
             "email",
             email,
             "full_name",
-            "Test Member",
+            fullName,
             "password",
             password,
             "confirm_password",
@@ -141,7 +142,7 @@ class AuthenticationIT {
         JsonNode member = envelope.get("data");
         assertThat(member.propertyNames()).containsExactlyInAnyOrder("id", "email", "full_name");
         assertThat(member.get("email").asString()).isEqualTo(email);
-        assertThat(member.get("full_name").asString()).isEqualTo("Test Member");
+        assertThat(member.get("full_name").asString()).isEqualTo(fullName);
         Long storedId = database.queryForObject(
             "select id from users where email = ?",
             Long.class,
@@ -160,7 +161,8 @@ class AuthenticationIT {
         assertThat(claims.getExpiresAt()).isAfter(claims.getIssuedAt());
 
         String newEmail = "updated@example.test";
-        Map<String, String> profile = Map.of("email", newEmail, "full_name", "Updated Member");
+        String updatedName = "Nguye\u0302\u0303n Minh-An";
+        Map<String, String> profile = Map.of("email", newEmail, "full_name", updatedName);
         EntityExchangeResult<JsonNode> updated = http.put().uri("/users")
             .headers(headers -> headers.setBearerAuth(token)).body(profile).exchange()
             .expectStatus().isOk().expectBody(JsonNode.class).returnResult();
@@ -174,7 +176,7 @@ class AuthenticationIT {
         );
         assertThat(user.get("id").longValue()).isEqualTo(storedId);
         assertThat(user.get("email").asString()).isEqualTo(newEmail);
-        assertThat(user.get("full_name").asString()).isEqualTo("Updated Member");
+        assertThat(user.get("full_name").asString()).isEqualTo(updatedName);
         assertThat(user.at("/role/name").asString()).isEqualTo("MEMBER");
     }
 
@@ -262,7 +264,7 @@ class AuthenticationIT {
 
     @Test
     void accountWrites_accept255CharactersAndRejectLongerFields() {
-        String fullName = "A".repeat(255);
+        String fullName = "Đ".repeat(255);
         String email = "a".repeat(242) + "@example.test";
         String password = "Example123";
         Map<String, String> registration = Map.of(
@@ -326,6 +328,18 @@ class AuthenticationIT {
                 .body(Map.of("full_name", longName, "email", longEmail, "role_id", roleId))
                 .exchange()
         );
+    }
+
+    @Test
+    void updateProfile_rejectsMisplacedMarksAndSeparators() {
+        String token = memberToken("invalid-name");
+        for (String name : List.of("\u0301An", "An \u0301Lê", "Lê-", "An1")) {
+            http.put().uri("/users").headers(h -> h.setBearerAuth(token))
+                .body(Map.of("full_name", name, "email", "an@example.test")).exchange()
+                .expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.error.fields[0].field").isEqualTo("full_name")
+                .jsonPath("$.error.fields[0].code").isEqualTo("INVALID_FORMAT");
+        }
     }
 
     @Test

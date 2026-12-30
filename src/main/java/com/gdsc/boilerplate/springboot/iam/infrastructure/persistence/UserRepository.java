@@ -6,6 +6,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +21,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query(ACCOUNT_VIEW + "order by u.id")
     Page<AccountView> findAccounts(Pageable pageable);
+
+    @Query(ACCOUNT_VIEW + "where u.id > ?1 order by u.id")
+    Slice<AccountView> findAccountsAfter(long afterId, Pageable pageable);
 
     @Query(ACCOUNT_VIEW + "where u.id = ?1")
     Optional<AccountView> findAccountById(Long id);
@@ -40,4 +44,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findForDeletion(Long id);
 
     boolean existsByEmailAndIdNot(String email, Long id);
+
+    default boolean isEmailTaken(User user, String email) {
+        return !user.getEmail().equals(email) && existsByEmailAndIdNot(email, user.getId());
+    }
+
+    boolean existsByRoleIdAndIdNot(Long roleId, Long id);
 }

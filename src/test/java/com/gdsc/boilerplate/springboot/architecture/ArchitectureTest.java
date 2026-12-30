@@ -17,6 +17,7 @@ import com.gdsc.boilerplate.springboot.iam.application.api.AccountLookupFixture;
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
 import com.gdsc.boilerplate.springboot.iam.application.usecase.LoginUseCase;
+import com.gdsc.boilerplate.springboot.iam.infrastructure.web.WebBypassFixture;
 import com.gdsc.boilerplate.springboot.payment.application.PaymentModuleFixture;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -87,6 +88,17 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage(ROOT + ".*.infrastructure.web..");
+    private static final ArchRule WEB_DOES_NOT_BYPASS_USE_CASES =
+        noClasses()
+            .that()
+            .resideInAPackage(ROOT + ".*.infrastructure.web..")
+            .should()
+            .dependOnClassesThat(
+                resideInAnyPackage(
+                    ROOT + ".*.application.service..",
+                    ROOT + ".*.infrastructure.persistence.."
+                ).or(assignableTo(Repository.class))
+            );
 
     @Test
     void topLevelPackagesHaveNoCycles() {
@@ -105,6 +117,20 @@ class ArchitectureTest {
             .andShould()
             .resideOutsideOfPackage("..web..web..")
             .check(productionClasses());
+    }
+
+    @Test
+    void webAdaptersDoNotBypassUseCases() {
+        WEB_DOES_NOT_BYPASS_USE_CASES.check(productionClasses());
+    }
+
+    @Test
+    void webRuleRejectsDirectServiceAndRepositoryDependencies() {
+        JavaClasses fixture = new ClassFileImporter().importClasses(WebBypassFixture.class);
+        assertThatThrownBy(() -> WEB_DOES_NOT_BYPASS_USE_CASES.check(fixture))
+            .isInstanceOf(AssertionError.class)
+            .hasMessageContaining("LoginService")
+            .hasMessageContaining("UserRepository");
     }
 
     @Test

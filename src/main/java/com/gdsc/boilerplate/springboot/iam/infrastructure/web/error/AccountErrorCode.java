@@ -12,6 +12,11 @@ public enum AccountErrorCode implements ErrorDescriptor {
         "EMAIL_ALREADY_EXISTS",
         "error.email_already_exists",
         "Email already exists"
+    ),
+    LAST_ADMIN_REQUIRED(
+        "LAST_ADMIN_REQUIRED",
+        "error.last_admin_required",
+        "At least one account must keep the ADMIN role"
     );
 
     private final String code;
