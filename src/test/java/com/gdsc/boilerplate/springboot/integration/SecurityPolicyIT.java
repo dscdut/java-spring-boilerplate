@@ -8,6 +8,7 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -111,6 +112,24 @@ class SecurityPolicyIT {
             .headers(h -> h.setBearerAuth("not-a-jwt"))
             .body(AccountRequests.registration(email, "Test Member", PASSWORD))
             .exchange().expectStatus().isCreated();
+    }
+
+    @Test
+    void profileWrite_browserCookiesRequireCsrfUnlessUsingBearerAuth() {
+        String token = createAndLogin("csrf");
+        String cookie = "session=" + token;
+        var update = Map.of("full_name", "Updated", "email", "csrf-updated@example.test");
+
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie).body(update)
+            .exchange().expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie)
+            .headers(h -> h.setBearerAuth("invalid")).body(update)
+            .exchange().expectStatus().isUnauthorized();
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie)
+            .headers(h -> h.setBearerAuth(token)).body(update)
+            .exchange().expectStatus().isOk()
+            .expectHeader().doesNotExist(HttpHeaders.SET_COOKIE);
     }
 
     @Test

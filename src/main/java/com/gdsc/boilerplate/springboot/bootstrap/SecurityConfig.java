@@ -19,6 +19,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
@@ -67,7 +68,16 @@ public class SecurityConfig {
 
         return http
             .cors(Customizer.withDefaults())
-            .csrf(csrf -> csrf.disable())
+            // Browsers send cookies automatically. API clients supply their own bearer header.
+            .csrf(
+                csrf -> csrf
+                    .csrfTokenRepository(new CookieCsrfTokenRepository())
+                    .ignoringRequestMatchers(
+                        publicPostRequestMatcher,
+                        request -> request.getCookies() == null,
+                        jwtAuthFilter::hasBearerToken
+                    )
+            )
             .logout(logout -> logout.disable())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(requests -> {

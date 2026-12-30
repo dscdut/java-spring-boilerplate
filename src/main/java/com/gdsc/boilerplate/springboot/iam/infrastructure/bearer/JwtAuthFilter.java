@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -43,6 +44,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return publicPostRequestMatcher.matches(request);
     }
 
+    public boolean hasBearerToken(HttpServletRequest request) {
+        return bearerToken(request) != null;
+    }
+
+    private @Nullable String bearerToken(HttpServletRequest request) {
+        String header = request.getHeader(jwtProperties.getHeaderName());
+        String prefix = jwtProperties.getTokenPrefix();
+        return header != null && header.startsWith(prefix)
+            ? header.substring(prefix.length())
+            : null;
+    }
+
     // This filter runs before MVC and must clear the context and return a safe 500 on failure.
     @SuppressWarnings("PMD.AvoidCatchingGenericException")
     @Override
@@ -51,10 +64,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         HttpServletResponse res,
         FilterChain chain
     ) throws IOException, ServletException {
-        final String header = req.getHeader(jwtProperties.getHeaderName());
-        final String tokenPrefix = jwtProperties.getTokenPrefix();
-        if (header != null && header.startsWith(tokenPrefix)) {
-            final String authToken = header.substring(tokenPrefix.length());
+        String authToken = bearerToken(req);
+        if (authToken != null) {
             final Long userId;
             try {
                 userId = jwtTokens.getUserIdFromToken(authToken);
