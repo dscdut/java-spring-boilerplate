@@ -207,8 +207,12 @@ From the repository root, with Java 25 and Docker running, execute:
 
 Gradle runs the Java tests, checks formatting and builds the executable JAR.
 Open `build/reports/tests/test/index.html` to inspect failures.
-[CI](../.github/workflows/ci.yml) also starts the Docker image with a fresh PostgreSQL
+[CI](../.github/workflows/ci.yml) starts each Docker target with a fresh PostgreSQL
 database and checks registration, the admin grant, login and cursor pagination.
+The `plain` image must omit `app.aot`. The `aot` job requires the JVM to load
+the cache and checks its filename in the startup log. With no cache path,
+[`-XX:AOTMode=on`](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
+can load the JDK's default archive instead.
 
 Run `./gradlew test --tests '*AccountPersistenceIT'` after a query change.
 The test sends HTTP requests against a separate PostgreSQL database.

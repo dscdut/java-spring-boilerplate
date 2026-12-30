@@ -45,6 +45,27 @@ curl -fsS --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 http://127.
 The default ports are `8080` for the API and `5432` for PostgreSQL, both on loopback.
 See [`.env.example`](.env.example) to change them. Run `docker compose down` to stop both services.
 
+### Choose a Docker image
+
+The default `plain` target runs the executable JAR. The optional `aot` target
+uses the same application and a [JVM AOT cache](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html)
+to shorten startup. Both use Java 25 and virtual threads by default.
+
+```sh
+docker build -t app .
+docker build --target aot -t app:aot .
+```
+
+With Compose, set `APP_BUILD_TARGET=aot` in `.env` to opt in. Training uses the
+runtime JRE with networking disabled and temporary credentials. The running
+service still requires its own credentials, applies migrations and validates
+the database schema.
+
+To try compact object headers with either target, set `COMPACT_HEADERS=true`
+in `.env` or pass `--build-arg COMPACT_HEADERS=true` to `docker build`.
+Rebuild with `docker compose up -d --build backend` after changing either setting.
+Use the build setting for AOT so cache training and startup use the same object layout.
+
 ## Local development
 
 Use JDK 25 and Docker. From the project root, load your trusted `.env` file,
@@ -73,8 +94,8 @@ both by default. Set `SWAGGER_ENABLED` to override the profile.
 ```
 
 Gradle checks formatting and runs JUnit, ArchUnit and integration tests with
-PostgreSQL in Testcontainers. [CI](.github/workflows/ci.yml) also starts the
-Docker image and verifies registration, admin access, login and pagination.
+PostgreSQL in Testcontainers. [CI](.github/workflows/ci.yml) starts both Docker
+targets and verifies registration, admin access, login and pagination.
 With the environment loaded and PostgreSQL running, start the packaged app with
 `java -jar build/libs/spring-boot-boilerplate.jar`.
 
@@ -166,7 +187,10 @@ For a new domain rule, put its unit test in the matching `iam/domain` test packa
 ## Configuration
 
 Spring MVC uses virtual threads by default. Set `VIRTUAL_THREADS_ENABLED=false`
-to use platform threads. Compose passes optional `APP_JVM_OPTIONS` to the backend.
+to use platform threads. Compose passes `APP_JVM_OPTIONS` to the backend at runtime.
+When upgrading, check both `.env` and the shell for older `CICompilerCount`,
+`CompileThresholdScaling` and `-Xms` overrides. Clear `APP_JVM_OPTIONS` in `.env`
+and unset any shell override to use JVM defaults. Keep existing credentials.
 
 ### Token Information
 
@@ -255,7 +279,7 @@ and rerun `./gradlew spotlessCheck`.
 
 - `git switch example/momo` for the MoMo checkout flow.
 - `git switch example/benchmark` for the load tests, measurement history,
-  query sharing for concurrent readers and Docker image with an AOT cache.
+  query sharing for concurrent readers and JVM tuning experiments.
 
 ## License
 

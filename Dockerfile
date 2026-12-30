@@ -9,8 +9,33 @@ COPY settings.gradle.kts build.gradle.kts ./
 COPY src/main ./src/main
 RUN --mount=type=cache,target=/root/.gradle/caches,sharing=locked ./gradlew bootJar --no-daemon
 
-FROM eclipse-temurin:25-jre-alpine
+FROM build AS extract
+RUN java -Djarmode=tools -jar build/libs/spring-boot-boilerplate.jar extract --destination extracted
+
+FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
-COPY --from=build /app/build/libs/spring-boot-boilerplate.jar ./
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "spring-boot-boilerplate.jar"]
+# Both cache training and startup must use the same object layout.
+ARG COMPACT_HEADERS=false
+RUN case "$COMPACT_HEADERS" in \
+      true) echo -XX:+UseCompactObjectHeaders ;; \
+      false) : ;; \
+      *) echo "COMPACT_HEADERS must be true or false" >&2; exit 1 ;; \
+    esac > jvm.args
+
+FROM runtime AS aot
+COPY --from=extract /app/extracted/ ./
+# Train on the runtime JVM without network access, production credentials or a database.
+RUN --network=none JWT_SECRET="$(cat /proc/sys/kernel/random/uuid)" \
+    POSTGRES_DB=training POSTGRES_USER=training POSTGRES_PASSWORD=training \
+    java @jvm.args -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh \
+    -jar spring-boot-boilerplate.jar \
+    --spring.liquibase.enabled=false --spring.jpa.hibernate.ddl-auto=none \
+    --spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect \
+    --spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
+    && java @jvm.args -XX:AOTMode=on -XX:AOTCache=app.aot --dry-run -jar spring-boot-boilerplate.jar
+ENTRYPOINT ["java", "@jvm.args", "-XX:AOTCache=app.aot", "-jar", "spring-boot-boilerplate.jar"]
+
+FROM runtime AS plain
+COPY --from=build /app/build/libs/spring-boot-boilerplate.jar ./
+ENTRYPOINT ["java", "@jvm.args", "-jar", "spring-boot-boilerplate.jar"]

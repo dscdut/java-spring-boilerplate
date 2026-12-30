@@ -65,15 +65,20 @@ jobs:
           retention-days: 7
 
   smoke:
-    name: Verify the API with PostgreSQL
+    name: Verify ${{ matrix.target }} with PostgreSQL
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [plain, aot]
     steps:
       - uses: actions/checkout@v4
 
       - name: Verify startup against a fresh PostgreSQL database
         shell: bash
         env:
-          COMPOSE_PROJECT_NAME: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          COMPOSE_PROJECT_NAME: smoke-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
+          APP_BUILD_TARGET: ${{ matrix.target }}
+          APP_JVM_OPTIONS: ${{ matrix.target == 'aot' && '-XX:AOTMode=on -Xlog:aot=info' || '' }}
           POSTGRES_DB: smoke
           POSTGRES_USER: smoke
           POSTGRES_HOST_PORT: 0
@@ -90,6 +95,11 @@ jobs:
           address=$(docker compose port backend 8080)
           curl -fsS --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 \
             "http://$address/actuator/health" | jq -e '.status == "UP"'
+          if [[ "$APP_BUILD_TARGET" == aot ]]; then
+            docker compose logs backend | grep -F 'Opened AOT cache app.aot'
+          else
+            docker compose exec -T backend test ! -e /app/app.aot
+          fi
           registration='{"full_name":"First Admin","email":"admin@example.test","password":"Example123","confirm_password":"Example123"}'
           id=$(curl -fsS --json "$registration" "http://$address/auth/register" | jq -er '.data.id')
           grant_admin() {
