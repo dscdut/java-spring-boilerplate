@@ -23,23 +23,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
 
-      - name: Run Spotless, Checkstyle, PMD and SpotBugs
+      - name: Set up Node for the YAML formatter
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check formatting and analyze application and test code
         run: ./gradlew check -x test --continue --no-daemon
 
       - name: Upload static analysis reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: static-analysis-reports
           path: |
@@ -54,38 +63,69 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Java 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          dependency-graph: ${{ github.event_name == 'push' && 'generate-and-upload' || 'disabled' }}
+          dependency-graph-continue-on-failure: false
 
       - name: Run tests and package JAR
         run: ./gradlew test bootJar --no-daemon
 
+      - name: Upload module diagram
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: module-diagram
+          path: build/spring-modulith-docs/components.puml
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload test report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report
           path: build/reports/tests/test/
           retention-days: 7
 
+  dependencies:
+    name: Submit Gradle dependencies
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          dependency-graph: download-and-submit
+
   smoke:
     name: Verify ${{ matrix.target }} with PostgreSQL
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         target: [plain, aot]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Verify startup against a fresh PostgreSQL database
+        id: smoke
         shell: bash
         env:
           COMPOSE_PROJECT_NAME: smoke-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
@@ -102,9 +142,11 @@ jobs:
           echo "::add-mask::$JWT_SECRET"
           export POSTGRES_PASSWORD JWT_SECRET
 
-          trap 'docker compose down --volumes --rmi local' EXIT
+          trap 'docker compose down --volumes' EXIT
           trap 'docker compose logs --tail 100' ERR
           docker compose up -d --build backend
+          container=$(docker compose ps -q backend)
+          docker inspect --format 'image={{.Config.Image}}' "$container" >> "$GITHUB_OUTPUT"
           address=$(docker compose port backend 8080)
           base_url="http://$address"
 
@@ -140,3 +182,14 @@ jobs:
 
           curl -fsS -H "Authorization: Bearer $token" "$base_url/users/cursor" \
             | jq -e --argjson id "$id" '.data.items[0].id == $id'
+
+      - name: Scan the tested image for OS and Java vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          version: v0.77.0
+          image-ref: ${{ steps.smoke.outputs.image }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: "1"

@@ -201,7 +201,7 @@ This check creates no data. If you enabled Swagger only for testing, restore the
 
 ## 7. Running the full automated suite
 
-From the repository root, with Java 25 and Docker running, execute:
+Use JDK 25, npm and a running Docker daemon. From the repository root, run
 
 ```sh
 ./gradlew check bootJar
@@ -210,6 +210,8 @@ From the repository root, with Java 25 and Docker running, execute:
 For a faster check without Docker, run `./gradlew check -x test --continue`.
 This runs the same formatting and static analysis tasks as the CI lint job.
 It compiles both source sets and reports all failing checks in one run.
+Error Prone and NullAway report diagnostics directly in the compiler output.
+For fast feedback on both source sets, use `./gradlew compileTestJava`.
 
 | Check | HTML report under `build/reports/` |
 | --- | --- |
@@ -224,12 +226,39 @@ SpotBugs uses maximum analysis effort and blocks medium- and high-confidence fin
 Keep exceptions local to the affected rule and code, as in the
 [JPA association filter](../gradle/spotbugs-exclude.xml).
 
+### Module boundaries
+
+Run `./gradlew test --tests '*ArchitectureTest'` without Docker. ArchUnit checks
+layer dependencies, cycles and placement of feature classes ending in `Service`.
+Spring Modulith checks each business module's published interfaces. The
+`shared` package exposes technical types and ArchUnit checks the wiring in
+`bootstrap` separately. Open `build/spring-modulith-docs/components.puml` in a
+PlantUML viewer or download the `module-diagram` artifact from CI.
+
+### Containers and dependencies
+
 [CI](../.github/workflows/ci.yml) starts each Docker target with a fresh PostgreSQL
 database and checks registration, the admin grant, login and cursor pagination.
 The `plain` image must omit `app.aot`. The `aot` job requires the JVM to load
 the cache and checks its filename in the startup log. With no cache path,
 [`-XX:AOTMode=on`](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)
 can load the JDK's default archive instead.
+
+Trivy scans the exact image that passed the smoke test. A high or critical
+finding in either Alpine packages or Java libraries fails that job. To check
+an existing local image, run
+
+```sh
+trivy image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 app
+```
+
+On pushes, the build records resolved Gradle dependencies. A separate job
+submits the graph to GitHub without checking out or running project code.
+For a new repository, enable Dependabot alerts and security updates, secret
+scanning, push protection and CodeQL default setup for Java and GitHub Actions.
+Branch protection and these GitHub settings belong to the repository.
+
+### Persistence and concurrency
 
 Run `./gradlew test --tests '*AccountPersistenceIT'` after a query change.
 The test sends HTTP requests against a separate PostgreSQL database.
@@ -244,3 +273,19 @@ three writers and the observer. It holds the admin role lock past the two-second
 test timeout to check `503 ACCOUNT_LOCK_UNAVAILABLE`. A separate race checks
 `409 LAST_ADMIN_REQUIRED` after the lock is released. Both verify the stored
 name, email and role after the failed demotion.
+
+## 8. Refactoring with OpenRewrite
+
+OpenRewrite runs on demand. Its default recipe removes unused Java imports.
+Start with a clean worktree, preview the patch, then apply and verify it.
+
+```sh
+./gradlew rewriteDryRun
+# Review build/reports/rewrite/rewrite.patch if changes were found.
+./gradlew rewriteRun
+./gradlew spotlessApply check bootJar
+```
+
+Use `./gradlew rewriteDiscover` to find Java and Spring migration recipes.
+To preview a different recipe, pass `-Drewrite.activeRecipe=<recipe-name>`
+to `rewriteDryRun`. Use the same option with `rewriteRun` after review.

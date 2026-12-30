@@ -15,6 +15,7 @@ RUN java -Djarmode=tools -jar build/libs/spring-boot-boilerplate.jar \
     extract --destination extracted
 
 FROM eclipse-temurin:25-jre-alpine AS runtime
+RUN apk upgrade --no-cache
 WORKDIR /app
 EXPOSE 8080
 

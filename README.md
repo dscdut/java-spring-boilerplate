@@ -13,7 +13,7 @@ manage roles. See [Gradle](build.gradle.kts) for dependency versions.
 ## Deploy with Docker
 
 Use Docker with Compose. The [Dockerfile](Dockerfile) builds the application with
-the included Gradle wrapper. You only need a local JDK 25 to run Gradle yourself.
+the included Gradle wrapper. Local Gradle builds use JDK 25.
 
 Compose runs PostgreSQL 16, the same major version as the integration tests.
 The `postgres_data` volume keeps the database across `docker compose down` and
@@ -89,14 +89,18 @@ both by default. Set `SWAGGER_ENABLED` to override the profile.
 
 ### Build and test
 
+The full check needs JDK 25, Docker and npm for YAML formatting. CI uses Node 24.
+Packaging with `./gradlew bootJar` only needs the JDK.
+
 ```sh
 ./gradlew check bootJar
 ```
 
 Gradle checks [formatting and code quality](#formatting-and-code-quality), runs
-JUnit, ArchUnit and integration tests with PostgreSQL in Testcontainers, and
-builds the executable JAR. [CI](.github/workflows/ci.yml) starts both Docker
-targets and verifies registration, admin access, login and pagination.
+JUnit tests including ArchUnit, Spring Modulith and PostgreSQL integration tests,
+and builds the executable JAR. [CI](.github/workflows/ci.yml) starts both Docker
+targets, verifies registration, admin access, login and pagination, then scans
+each tested image with Trivy.
 With the environment loaded and PostgreSQL running, start the packaged app with
 `java -jar build/libs/spring-boot-boilerplate.jar`.
 
@@ -181,7 +185,7 @@ For a new domain rule, put its unit test in the matching `iam/domain` test packa
 
 1. Put a distinct capability next to `iam`. For example, a `payment` module can own a `payment/domain/model/Payment` and a `payment/application/service/RecordPaymentService`. Keep the transaction on the application service.
 2. Put repositories in `payment/infrastructure/persistence` and HTTP endpoints and request DTOs in `payment/infrastructure/web`. Use `payment/application/port` for contracts such as an external payment gateway.
-3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. The caller imports that API. Each module owns its entities, repositories and HTTP types.
+3. When another module needs payment status, publish the lookup interface and its result in `payment/application/api`. Mark that package with Spring Modulith's `@NamedInterface("api")` in `package-info.java`. Keep each module's entities, repositories and HTTP types internal.
 4. For a schema change, add a new Liquibase changeset under `src/main/resources/db/changelog/sql`. Include it in [the master changelog](src/main/resources/db/changelog/db.changelog-master.yaml). Put domain tests in the matching `payment/domain` test package and HTTP/database tests in `integration`.
 5. Run `./gradlew test --tests '*ArchitectureTest'` to check package placement and imports. [ArchitectureTest](src/test/java/com/gdsc/boilerplate/springboot/architecture/ArchitectureTest.java) discovers modules by their top-level package. Run `./gradlew check bootJar` to verify the application. See the [testing guide](docs/testing.md) and [API contract guide](docs/api-contract.md) for test and endpoint examples.
 
@@ -230,6 +234,10 @@ connection waits and pool usage before increasing the pool size.
 
 Set anonymous routes in `security.public-post-paths` (POST only) and `security.public-paths` (all methods). The role checks on `/admin/**`, `/users/cursor`, `GET /users`, `HEAD /users` and `PUT /users` take priority. Roles use the seeded names `ADMIN` and `MEMBER`. Deployments that previously customized `APP_ROLE_ADMIN` or `APP_ROLE_MEMBER` should verify their stored role assignments before upgrading.
 
+Send the JWT in the bearer header. The API never authenticates from cookies.
+On protected writes, requests with cookies and no bearer header need a CSRF
+token. An invalid bearer token still returns `401`.
+
 Set `CORS_ALLOWED_ORIGINS` to the comma-separated origins of your browser clients. The default profile allows same-origin use. The local profile also allows `http://localhost:3000` and `http://localhost:8080`. Credentialed cross-origin requests require explicit origins. [Security settings](src/main/resources/application.yaml)
 
 ### Create the first admin or recover access
@@ -259,6 +267,7 @@ The API rejects deletion of an admin and demotion of the last admin.
 [EditorConfig](.editorconfig) sets four spaces for Java, Gradle and Dockerfile,
 and two spaces for YAML. [Spotless](build.gradle.kts) uses the same
 [Eclipse profile](gradle/eclipse-formatter.xml) for Java sources and tests.
+VS Code uses this profile on save with the recommended Java extension.
 
 - Keep Java lines within 100 characters, except package and import declarations.
   Spotless sorts static imports first, followed by regular imports.
@@ -270,20 +279,26 @@ and two spaces for YAML. [Spotless](build.gradle.kts) uses the same
 
 | Command | Effect |
 | --- | --- |
-| `./gradlew spotlessApply` | Format Java and normalize whitespace in configuration files. |
+| `./gradlew spotlessApply` | Format Java, Gradle Kotlin scripts and YAML, and normalize configuration whitespace. |
 | `./gradlew spotlessCheck` | Check the same files without editing them. |
 | `./gradlew check -x test --continue` | Compile and analyze application and test code without starting Docker. |
 
-Spotless preserves intentional line breaks. If it reports `line-length`, wrap
-that line manually. For Gradle, Docker, CI, application settings and messages,
-Spotless trims trailing whitespace and ensures a final newline. Keep YAML
-indentation and the grouping of related settings intact when editing.
+If Spotless reports `line-length`, wrap that Java line manually. ktfmt formats
+Gradle scripts and Prettier formats YAML. Dockerfile, operational SQL scripts,
+properties and XML files receive whitespace cleanup. Existing Liquibase SQL
+changesets are excluded to preserve their checksums.
+
+Error Prone and NullAway run during compilation of production and test code.
+NullAway assumes non-null types under the application package. Use JSpecify
+`@Nullable` for values that may be absent and check them before use. Keep
+the `applicationPackage` setting in sync when renaming the starter.
 
 [Checkstyle](gradle/checkstyle.xml) checks imports, naming and statement structure.
 [PMD](gradle/pmd.xml) flags resource leaks, unsafe exception handling and complex
 methods. SpotBugs analyzes compiled classes for defects such as possible null
 dereferences and exposed mutable state. All three fail `check` on findings.
-See the [testing guide](docs/testing.md#7-running-the-full-automated-suite) for reports.
+See the [testing guide](docs/testing.md#7-running-the-full-automated-suite) for
+reports, architecture checks and on-demand OpenRewrite recipes.
 
 ## Optional examples
 
