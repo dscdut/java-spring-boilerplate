@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -15,7 +16,7 @@ public class JwtProperties {
 
     private static final int HS256_MIN_SECRET_BYTES = 32;
 
-    private String issuer;
+    private @Nullable String issuer;
     private String secretKey;
     private int minSecretBytes = HS256_MIN_SECRET_BYTES;
     private long expirationMinute = 10;

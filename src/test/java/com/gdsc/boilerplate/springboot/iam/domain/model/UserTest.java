@@ -34,7 +34,7 @@ class UserTest {
         User user = User.register("A Name", "a@example.test", HASH, member);
 
         user.updateProfile("Changed Name", "changed@example.test");
-        assertThat(user.getFullname()).isEqualTo("Changed Name");
+        assertThat(user.getFullName()).isEqualTo("Changed Name");
         assertThat(user.getEmail()).isEqualTo("changed@example.test");
         user.ensureDeletable();
         user.assignRole(admin);

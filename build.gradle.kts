@@ -1,18 +1,22 @@
 import com.github.spotbugs.snom.Confidence
 import com.github.spotbugs.snom.Effort
 import com.github.spotbugs.snom.SpotBugsTask
+import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     java
     checkstyle
     pmd
+    id("net.ltgt.errorprone") version "5.2.0"
     id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.12.0"
     id("com.github.spotbugs") version "6.5.15"
+    id("org.openrewrite.rewrite") version "7.39.0"
 }
 
 group = "com.gdsc"
+
 version = "1.0.0"
 
 java {
@@ -26,6 +30,12 @@ repositories {
 }
 
 dependencies {
+    errorprone("com.google.errorprone:error_prone_core:2.54.0")
+    errorprone("com.uber.nullaway:nullaway:0.14.4")
+    rewrite("org.openrewrite.recipe:rewrite-spring:6.37.1")
+
+    implementation("org.jspecify:jspecify")
+
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security")
@@ -45,6 +55,10 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok-mapstruct-binding:0.2.0")
     annotationProcessor("org.mapstruct:mapstruct-processor:$mapstructVersion")
 
+    val modulithVersion = "2.2.0"
+    compileOnly("org.springframework.modulith:spring-modulith-api:$modulithVersion")
+    testImplementation("org.springframework.modulith:spring-modulith-docs:$modulithVersion")
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.testcontainers:testcontainers-postgresql")
@@ -52,16 +66,32 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-springBoot {
-    mainClass = "com.gdsc.boilerplate.springboot.Application"
-}
+val applicationPackage = "com.gdsc.boilerplate.springboot"
+
+springBoot { mainClass = "$applicationPackage.Application" }
 
 tasks.withType<JavaCompile>().configureEach {
-    options.compilerArgs.add("-parameters")
+    options.errorprone {
+        disableWarningsInGeneratedCode.set(true)
+        error(
+            "NullAway",
+            "ArgumentSelectionDefectChecker",
+            "OptionalMapUnusedValue",
+            "ReturnValueIgnored",
+        )
+        option("NullAway:AnnotatedPackages", applicationPackage)
+        option("NullAway:JSpecifyMode", "true")
+        option("NullAway:TreatGeneratedAsUnannotated", "true")
+    }
+}
+
+rewrite {
+    activeRecipe("org.openrewrite.java.RemoveUnusedImports")
 }
 
 tasks.test {
     useJUnitPlatform()
+    outputs.file(layout.buildDirectory.file("spring-modulith-docs/components.puml"))
 }
 
 tasks.bootJar {
@@ -79,16 +109,31 @@ spotless {
         )
     }
 
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktfmt("0.64").kotlinlangStyle()
+    }
+
+    yaml {
+        target(
+            "*.yml",
+            "*.yaml",
+            ".github/**/*.yml",
+            ".github/**/*.yaml",
+            "src/*/resources/**/*.yml",
+            "src/*/resources/**/*.yaml",
+        )
+        prettier("3.10.3").config(mapOf("parser" to "yaml", "printWidth" to 100))
+    }
+
     format("config") {
         target(
             ".editorconfig",
             ".env.example",
-            ".github/workflows/*.yml",
-            "*.gradle.kts",
             "gradle/*.xml",
             "Dockerfile",
-            "docker-compose.yml",
-            "src/*/resources/application*.*",
+            "scripts/*.sql",
+            "src/*/resources/application*.properties",
             "src/*/resources/messages/**/*.properties",
         )
         trimTrailingWhitespace()

@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -106,7 +107,10 @@ public class GlobalErrorHandler {
         return CAMEL.matcher(field).replaceAll("$1_$2").toLowerCase(Locale.ROOT);
     }
 
-    private static String fieldCode(String constraint) {
+    private static String fieldCode(
+        @Nullable
+        String constraint
+    ) {
         return switch (constraint) {
             case "NotBlank", "NotEmpty", "NotNull" -> "REQUIRED";
             case "Email", "Pattern" -> "INVALID_FORMAT";

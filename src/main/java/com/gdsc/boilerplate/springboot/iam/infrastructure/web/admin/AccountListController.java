@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,6 +59,7 @@ public class AccountListController {
     public ResponseEntity<ApiResponse<AccountCursorResponse>> listUsersAfter(
         @Positive(message = "{greater_zero}")
         @RequestParam(name = "after_id", required = false)
+        @Nullable
         Long afterId,
         @Positive(message = "{greater_zero}")
         @RequestParam(name = "page_size", defaultValue = "${app.pagination.default-page-size}")

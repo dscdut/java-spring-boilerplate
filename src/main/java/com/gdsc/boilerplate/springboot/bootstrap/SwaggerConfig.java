@@ -13,10 +13,12 @@ import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
+@EnableConfigurationProperties(SwaggerProperties.class)
 @RequiredArgsConstructor
 public class SwaggerConfig {
 
@@ -67,17 +69,17 @@ public class SwaggerConfig {
 
     private Info getApiInformation() {
         var license = new License()
-            .name(swaggerProperties.getAppLicense())
-            .url(swaggerProperties.getAppLicenseUrl());
+            .name(swaggerProperties.appLicense())
+            .url(swaggerProperties.appLicenseUrl());
         var contact = new Contact()
-            .name(swaggerProperties.getContactName())
-            .url(swaggerProperties.getContactUrl())
-            .email(swaggerProperties.getContactMail());
+            .name(swaggerProperties.contactName())
+            .url(swaggerProperties.contactUrl())
+            .email(swaggerProperties.contactMail());
 
         return new Info()
-            .title(swaggerProperties.getAppName())
-            .version(swaggerProperties.getAppVersion())
-            .description(swaggerProperties.getAppDescription())
+            .title(swaggerProperties.appName())
+            .version(swaggerProperties.appVersion())
+            .description(swaggerProperties.appDescription())
             .license(license)
             .contact(contact);
     }

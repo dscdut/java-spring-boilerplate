@@ -14,7 +14,7 @@ import org.springframework.data.jpa.repository.Query;
 public interface UserRepository extends JpaRepository<User, Long> {
     String ACCOUNT_VIEW = """
         select new com.gdsc.boilerplate.springboot.iam.application.dto.AccountView(
-            u.id, u.fullname, u.email, r.id, r.name
+            u.id, u.fullName, u.email, r.id, r.name
         )
         from User u join u.role r
         """;

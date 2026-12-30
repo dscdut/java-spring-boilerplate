@@ -15,12 +15,13 @@ class IamSwaggerDocs {
         "Email already exists or a concurrent account write conflicted";
     private static final String LOCK_UNAVAILABLE = "ACCOUNT_LOCK_UNAVAILABLE";
 
-    private static final Consumer<OpenApiResponseSpec> LIST_USERS =
-        spec -> spec
+    private static void listUsers(OpenApiResponseSpec spec) {
+        spec
             .ok("Users returned")
             .error("400", "Invalid pagination")
             .error("401", "Authentication required")
             .error("403", "Forbidden");
+    }
 
     private static final Map<String, Consumer<OpenApiResponseSpec>> ENDPOINT_RESPONSES = Map.of(
         "deleteUser",
@@ -43,9 +44,9 @@ class IamSwaggerDocs {
             .error("503", LOCK_UNAVAILABLE),
 
         "filterUser",
-        LIST_USERS,
+        IamSwaggerDocs::listUsers,
         "listUsersAfter",
-        LIST_USERS,
+        IamSwaggerDocs::listUsers,
 
         "loginRequest",
         spec -> spec

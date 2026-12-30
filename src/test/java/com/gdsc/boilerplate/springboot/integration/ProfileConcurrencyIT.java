@@ -1,5 +1,6 @@
 package com.gdsc.boilerplate.springboot.integration;
 
+import static com.gdsc.boilerplate.springboot.integration.AccountRequests.jsonBody;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,7 +83,7 @@ class ProfileConcurrencyIT {
                 String.class,
                 memberId
             );
-        JsonNode profileResponse =
+        JsonNode profileResponse = jsonBody(
             http.put()
                 .uri("/users")
                 .headers(h -> h.setBearerAuth(memberToken))
@@ -102,10 +103,8 @@ class ProfileConcurrencyIT {
                 )
                 .exchange()
                 .expectStatus()
-                .isOk()
-                .expectBody(JsonNode.class)
-                .returnResult()
-                .getResponseBody();
+                .isOk().returnResult(JsonNode.class)
+        );
 
         assertThat(profileResponse.at("/data/id").longValue()).isEqualTo(memberId);
         assertThat(profileResponse.at("/data/full_name").asString()).isEqualTo("Member Updated");
@@ -402,7 +401,7 @@ class ProfileConcurrencyIT {
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
             User user = entityManager.find(User.class, id);
             CompletableFuture.runAsync(() -> adminAccounts.delete(id)).join();
-            profiles.updateProfile(id, user.getFullname(), user.getEmail());
+            profiles.updateProfile(id, user.getFullName(), user.getEmail());
         })).isInstanceOf(WriteConflictException.class);
     }
 
@@ -609,10 +608,10 @@ class ProfileConcurrencyIT {
     }
 
     private int emailWriteStatus(RestTestClient.ResponseSpec response) {
-        var result = response.expectBody(JsonNode.class).returnResult();
+        var result = response.returnResult(JsonNode.class);
         int status = result.getStatus().value();
         if (status == 409) {
-            assertThat(result.getResponseBody().at("/error/code").asString())
+            assertThat(jsonBody(result).at("/error/code").asString())
                 .isEqualTo("EMAIL_ALREADY_EXISTS");
         }
         return status;

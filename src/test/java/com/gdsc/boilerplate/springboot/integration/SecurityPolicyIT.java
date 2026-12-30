@@ -1,11 +1,12 @@
 package com.gdsc.boilerplate.springboot.integration;
 
+import static com.gdsc.boilerplate.springboot.integration.AccountRequests.jsonBody;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -195,17 +196,21 @@ class SecurityPolicyIT {
         create("cursor-last@example.test");
         var ids = database.queryForList("select id from users order by id", Long.class);
         String path = "/users/cursor?page_size=1";
-        JsonNode first = http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
-            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode first = jsonBody(
+            http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
+                .expectStatus().isOk().returnResult(JsonNode.class)
+        );
         assertThat(first.path("data").propertyNames())
             .containsExactlyInAnyOrder("items", "next_after_id");
         assertThat(first.at("/data/items").size()).isOne();
         assertThat(first.at("/data/items/0/id").longValue()).isEqualTo(ids.getFirst());
         assertThat(first.at("/data/next_after_id").longValue()).isEqualTo(ids.getFirst());
 
-        JsonNode last = http.get().uri(path + "&after_id={id}", adminId)
-            .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk()
-            .expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode last = jsonBody(
+            http.get().uri(path + "&after_id={id}", adminId)
+                .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk()
+                .returnResult(JsonNode.class)
+        );
         assertThat(last.at("/data/items/0/id").longValue()).isEqualTo(ids.getLast());
         assertThat(last.at("/data/next_after_id").isNull()).isTrue();
         http.get().uri(path + "&after_id={id}", ids.getLast()).headers(h -> h.setBearerAuth(admin))
@@ -280,8 +285,9 @@ class SecurityPolicyIT {
         String email = "legacy-" + System.nanoTime() + "@example.test";
         create(email);
         long id = AccountQueries.userId(database, email);
-        String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(new Date())
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+        var now = Instant.now();
+        String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(now)
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         assertThat(jwtTokens.getUserIdFromToken(legacy)).isEqualTo(id);
         http.get().uri("/users").headers(h -> h.setBearerAuth(legacy)).exchange().expectStatus()
@@ -289,19 +295,19 @@ class SecurityPolicyIT {
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
 
         String absentSubject = JWT.create()
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String absentExpiry = JWT.create().withSubject(Long.toString(id))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String wrongKey = JWT.create().withSubject(Long.toString(id))
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("wrong-test-key"));
         String wrongIssuer = JWT.create().withSubject(Long.toString(id))
             .withIssuer("unexpected-issuer")
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String expired = JWT.create().withSubject(Long.toString(id))
-            .withExpiresAt(new Date(System.currentTimeMillis() - 60_000))
+            .withExpiresAt(now.minusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         for (String token : new String[] {
             absentSubject,
@@ -310,10 +316,11 @@ class SecurityPolicyIT {
             wrongIssuer,
             expired,
             "not.a.jwt"}) {
-            JsonNode error = http.get().uri("/users").headers(h -> h.setBearerAuth(token))
-                .exchange()
-                .expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult()
-                .getResponseBody();
+            JsonNode error = jsonBody(
+                http.get().uri("/users").headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus().isUnauthorized().returnResult(JsonNode.class)
+            );
             assertThat(error.at("/error/code").asString()).isEqualTo("UNAUTHORIZED");
         }
     }

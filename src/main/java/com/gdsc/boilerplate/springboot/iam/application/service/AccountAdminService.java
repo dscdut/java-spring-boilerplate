@@ -11,6 +11,7 @@ import com.gdsc.boilerplate.springboot.iam.domain.model.AccountPolicy;
 import com.gdsc.boilerplate.springboot.iam.domain.model.User;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.RoleRepository;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserRepository;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,8 +43,9 @@ public class AccountAdminService implements AccountAdminUseCase {
         if (AccountPolicy.ADMIN.equals(currentRole.getName())
             && !roleId.equals(currentRole.getId())) {
             // Serialize demotions before checking for another admin in a fresh statement.
-            roleRepository.findLockedById(currentRole.getId());
-            if (!userRepository.existsByRoleIdAndIdNot(currentRole.getId(), id)) {
+            var adminRoleId = Objects.requireNonNull(currentRole.getId());
+            roleRepository.findLockedById(adminRoleId);
+            if (!userRepository.existsByRoleIdAndIdNot(adminRoleId, id)) {
                 throw new LastAdminRequiredException();
             }
         }

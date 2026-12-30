@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ErrorResponseBuilder {
 
-    private final ErrorMessages messageAccessor;
+    private final @Nullable ErrorMessages messageAccessor;
 
     public ErrorResponseBuilder() {
         this.messageAccessor = null;

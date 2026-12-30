@@ -12,6 +12,7 @@ import jakarta.persistence.EntityManagerFactory;
 import java.util.Map;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -211,6 +212,7 @@ class AccountPersistenceIT {
         String token,
         String name,
         String email,
+        @Nullable
         Long role,
         int status
     ) {

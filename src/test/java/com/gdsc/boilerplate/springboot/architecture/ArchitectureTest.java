@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.gdsc.boilerplate.springboot.Application;
 import com.gdsc.boilerplate.springboot.iam.application.api.AccountLookupFixture;
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
 import com.gdsc.boilerplate.springboot.iam.application.service.LoginService;
@@ -32,11 +33,13 @@ import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.data.repository.Repository;
+import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.modulith.docs.Documenter;
 import org.springframework.web.bind.annotation.RestController;
 
 class ArchitectureTest {
 
-    private static final String ROOT = "com.gdsc.boilerplate.springboot";
+    private static final String ROOT = Application.class.getPackageName();
     private static final Path MAIN_CLASSES = Path.of("build/classes/java/main");
 
     private static final DescribedPredicate<JavaClass> FEATURE_CLASSES =
@@ -54,6 +57,14 @@ class ArchitectureTest {
                 ROOT + ".*.application..",
                 ROOT + ".*.infrastructure.."
             );
+
+    private static final ArchRule SERVICE_LOCATION =
+        classes()
+            .that(FEATURE_CLASSES)
+            .and()
+            .haveSimpleNameEndingWith("Service")
+            .should()
+            .resideInAPackage(ROOT + ".*.application.service..");
 
     private static final ArchRule MODULE_ACCESS =
         modules()
@@ -108,6 +119,17 @@ class ArchitectureTest {
                     ROOT + ".*.infrastructure.persistence.."
                 ).or(assignableTo(Repository.class))
             );
+
+    @Test
+    void businessModulesRespectTheirPublicInterfaces() {
+        var modules = ApplicationModules.of(
+            Application.class,
+            resideInAnyPackage(ROOT + ".bootstrap..")
+        );
+        assertThat(modules.getModuleByType(LoginService.class)).isPresent();
+        modules.verify();
+        new Documenter(modules).writeModulesAsPlantUml();
+    }
 
     @Test
     void topLevelPackagesHaveNoCycles() {
@@ -212,6 +234,7 @@ class ArchitectureTest {
     void featuresUseTheStandardLayoutAndEachOthersPublishedApi() {
         JavaClasses classes = productionClasses();
         FEATURE_LAYOUT.check(classes);
+        SERVICE_LOCATION.check(classes);
         MODULE_ACCESS.check(classes);
     }
 
@@ -238,6 +261,15 @@ class ArchitectureTest {
     @Test
     void featureLogicDoesNotDependOnWeb() {
         FEATURE_LOGIC_DOES_NOT_USE_WEB.check(productionClasses());
+    }
+
+    @Test
+    void serviceRuleRejectsAServiceOutsideTheServicePackage() {
+        var fixture =
+            new ClassFileImporter().importClasses(PaymentModuleFixture.MisplacedService.class);
+        assertThatThrownBy(() -> SERVICE_LOCATION.check(fixture))
+            .isInstanceOf(AssertionError.class)
+            .hasMessageContaining("MisplacedService");
     }
 
     @Test
