@@ -3,6 +3,12 @@ import com.github.spotbugs.snom.Effort
 import com.github.spotbugs.snom.SpotBugsTask
 import net.ltgt.gradle.errorprone.errorprone
 
+buildscript {
+    dependencies.constraints.add("classpath", "org.apache.commons:commons-lang3:3.18.0") {
+        because("CVE-2025-48924 via Spring Boot's Gradle plugin")
+    }
+}
+
 plugins {
     java
     checkstyle
