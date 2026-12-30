@@ -4,7 +4,7 @@
   <a href="https://spring.io/projects/spring-boot"><img src="https://github.com/dscdut/java-spring-boilerplate/assets/92385045/2a8bc7c9-207b-4cbd-bba2-43151730731e" width="400" alt="Spring Boot Logo" /></a>
 </p>
 
-This starter uses Java 25, Spring Boot 4.2.0 and PostgreSQL 16. The account
+This starter uses Java 25, Spring Boot 4.2.1 and PostgreSQL 16. The account
 module shows how to register users, sign in with JWT, update a profile and
 manage roles. See [Gradle](build.gradle.kts) for dependency versions.
 
