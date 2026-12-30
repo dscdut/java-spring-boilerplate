@@ -110,14 +110,8 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-parameters")
 }
 
-// Match the Java 25 HotSpot object layout used by the runtime image.
-tasks.bootRun {
-    jvmArgs("-XX:+UseCompactObjectHeaders")
-}
-
 // Run tests on the JUnit Platform.
 tasks.test {
-    jvmArgs("-XX:+UseCompactObjectHeaders")
     useJUnitPlatform()
 }
 

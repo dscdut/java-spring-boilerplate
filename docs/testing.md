@@ -202,7 +202,17 @@ This check creates no data. If you enabled Swagger only for testing, restore the
 From the repository root, with Java 25 and Docker running, execute:
 
 ```sh
-./gradlew clean build
+./gradlew check bootJar
 ```
 
-This runs all unit, integration, and ArchUnit package-boundary tests, then builds the executable JAR. Open `build/reports/tests/test/index.html` to inspect failures. Run system tests separately against the release Docker image.
+Gradle runs the Java tests, checks formatting and builds the executable JAR.
+Open `build/reports/tests/test/index.html` to inspect failures.
+[CI](../.github/workflows/ci.yml) also starts the Docker image with a fresh PostgreSQL
+database and checks registration, the admin grant, login and cursor pagination.
+
+Run `./gradlew test --tests '*AccountPersistenceIT'` after a query change.
+The test sends HTTP requests against a separate PostgreSQL database.
+It counts Hibernate statements and HikariCP checkouts, including JWT authorization.
+Keep these requests sequential because the counters cover the whole application context.
+The [query tests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AccountPersistenceIT.java)
+check that fetching more accounts on a page does not add a query for each row.

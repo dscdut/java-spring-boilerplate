@@ -63,3 +63,45 @@ jobs:
           name: test-report
           path: build/reports/tests/test/
           retention-days: 7
+
+  smoke:
+    name: Verify the API with PostgreSQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify startup against a fresh PostgreSQL database
+        shell: bash
+        env:
+          COMPOSE_PROJECT_NAME: smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: smoke
+          POSTGRES_USER: smoke
+          POSTGRES_HOST_PORT: 0
+          APP_HOST_PORT: 0
+        run: |
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          JWT_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          export POSTGRES_PASSWORD JWT_SECRET
+          trap 'docker compose down --volumes --rmi local' EXIT
+          trap 'docker compose logs --tail 100' ERR
+          docker compose up -d --build backend
+          address=$(docker compose port backend 8080)
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 \
+            "http://$address/actuator/health" | jq -e '.status == "UP"'
+          registration='{"full_name":"First Admin","email":"admin@example.test","password":"Example123","confirm_password":"Example123"}'
+          id=$(curl -fsS --json "$registration" "http://$address/auth/register" | jq -er '.data.id')
+          grant_admin() {
+            docker compose exec -T db psql -X -U smoke -d smoke \
+              -v account_id="$id" -v email="$1" < scripts/grant-admin.sql
+          }
+          if grant_admin wrong@example.test; then
+            exit 1
+          fi
+          grant_admin admin@example.test
+          token=$(curl -fsS --json '{"email":"admin@example.test","password":"Example123"}' \
+            "http://$address/auth/login" | jq -er '.data.token')
+          echo "::add-mask::$token"
+          curl -fsS -H "Authorization: Bearer $token" "http://$address/users/cursor" \
+            | jq -e --argjson id "$id" '.data.items[0].id == $id'
