@@ -7,12 +7,13 @@ import com.auth0.jwt.exceptions.JWTVerificationException;
 import java.util.ArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class JwtTokensTest {
 
     @Test
-    void verify_concurrentRequests_keepSubjectsAndIssuersSeparate() throws Exception {
+    void verify_concurrentRequests_keepSubjectsAndIssuersSeparate() {
         var properties = new JwtProperties();
         properties.setSecretKey("test-only-signing-key-for-integration-tests");
         properties.setIssuer("accounts");
@@ -27,7 +28,7 @@ class JwtTokensTest {
                 );
             }
             for (int i = 0; i < results.size(); i++) {
-                assertThat(results.get(i).get()).isEqualTo(i + 1L);
+                assertThat(results.get(i)).succeedsWithin(10, TimeUnit.SECONDS).isEqualTo(i + 1L);
             }
         }
 

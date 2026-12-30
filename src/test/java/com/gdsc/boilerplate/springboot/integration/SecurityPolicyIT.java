@@ -7,7 +7,6 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -80,10 +79,7 @@ class SecurityPolicyIT {
             h.setOrigin("https://client.example");
         }).exchange().expectStatus().isOk()
             .expectHeader()
-            .valueMatches(
-                HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
-                "Location, *X-Policy-Response"
-            )
+            .valueMatches(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Location, *X-Policy-Response")
             .expectBody(String.class).isEqualTo("ok");
 
         http.options().uri("/policy/public").headers(h -> {
@@ -109,19 +105,10 @@ class SecurityPolicyIT {
 
     @Test
     void registrationIgnoresInvalidBearerToken() {
-        http.post().uri("/auth/register").headers(h -> h.setBearerAuth("not-a-jwt"))
-            .body(
-                Map.of(
-                    "email",
-                    "stale-token-register@example.test",
-                    "full_name",
-                    "Test Member",
-                    "password",
-                    PASSWORD,
-                    "confirm_password",
-                    PASSWORD
-                )
-            )
+        String email = "stale-token-register@example.test";
+        http.post().uri("/auth/register")
+            .headers(h -> h.setBearerAuth("not-a-jwt"))
+            .body(AccountRequests.registration(email, "Test Member", PASSWORD))
             .exchange().expectStatus().isCreated();
     }
 
@@ -173,20 +160,12 @@ class SecurityPolicyIT {
             http.head().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
                 .expectStatus().isOk();
         }
-        long adminId = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            adminEmail
-        );
+        long adminId = AccountQueries.userId(database, adminEmail);
         http.delete().uri("/admin/users/{id}", adminId).headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
-            database.queryForObject(
-                "select count(*) from users where id = ?",
-                Long.class,
-                adminId
-            )
+            database.queryForObject("select count(*) from users where id = ?", Long.class, adminId)
         ).isEqualTo(1L);
         String otherEmail = "policy-other-admin@example.test";
         create(otherEmail);
@@ -197,20 +176,12 @@ class SecurityPolicyIT {
                 """,
             otherEmail
         );
-        long otherId = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            otherEmail
-        );
+        long otherId = AccountQueries.userId(database, otherEmail);
         http.delete().uri("/admin/users/{id}", otherId).headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
-            database.queryForObject(
-                "select count(*) from users where id = ?",
-                Long.class,
-                otherId
-            )
+            database.queryForObject("select count(*) from users where id = ?", Long.class, otherId)
         ).isOne();
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange()
             .expectStatus().isForbidden()
@@ -308,11 +279,7 @@ class SecurityPolicyIT {
     void acceptsLegacyNoIssuerTokenSignedWithSameKeyAndRejectsInvalidClaims() {
         String email = "legacy-" + System.nanoTime() + "@example.test";
         create(email);
-        long id = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            email
-        );
+        long id = AccountQueries.userId(database, email);
         String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(new Date())
             .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
@@ -336,8 +303,13 @@ class SecurityPolicyIT {
         String expired = JWT.create().withSubject(Long.toString(id))
             .withExpiresAt(new Date(System.currentTimeMillis() - 60_000))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
-        for (String token : new String[]{absentSubject, absentExpiry, wrongKey, wrongIssuer,
-            expired, "not.a.jwt"}) {
+        for (String token : new String[] {
+            absentSubject,
+            absentExpiry,
+            wrongKey,
+            wrongIssuer,
+            expired,
+            "not.a.jwt"}) {
             JsonNode error = http.get().uri("/users").headers(h -> h.setBearerAuth(token))
                 .exchange()
                 .expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult()
@@ -368,18 +340,9 @@ class SecurityPolicyIT {
     }
 
     private void create(String email) {
-        http.post().uri("/auth/register").body(
-            Map.of(
-                "email",
-                email,
-                "full_name",
-                "Test Member",
-                "password",
-                PASSWORD,
-                "confirm_password",
-                PASSWORD
-            )
-        ).exchange().expectStatus()
+        http.post().uri("/auth/register")
+            .body(AccountRequests.registration(email, "Test Member", PASSWORD))
+            .exchange().expectStatus()
             .isCreated();
     }
 
@@ -390,10 +353,7 @@ class SecurityPolicyIT {
     }
 
     private String login(String email) {
-        return http.post().uri("/auth/login").body(Map.of("email", email, "password", PASSWORD))
-            .exchange()
-            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
-            .at("/data/token").asString();
+        return AccountRequests.loginToken(http, email, PASSWORD);
     }
 
     @TestComponent

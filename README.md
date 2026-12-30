@@ -93,8 +93,9 @@ both by default. Set `SWAGGER_ENABLED` to override the profile.
 ./gradlew check bootJar
 ```
 
-Gradle checks formatting and runs JUnit, ArchUnit and integration tests with
-PostgreSQL in Testcontainers. [CI](.github/workflows/ci.yml) starts both Docker
+Gradle checks [formatting and code quality](#formatting-and-code-quality), runs
+JUnit, ArchUnit and integration tests with PostgreSQL in Testcontainers, and
+builds the executable JAR. [CI](.github/workflows/ci.yml) starts both Docker
 targets and verifies registration, admin access, login and pagination.
 With the environment loaded and PostgreSQL running, start the packaged app with
 `java -jar build/libs/spring-boot-boilerplate.jar`.
@@ -253,27 +254,36 @@ Sign in with the new admin. Verify that `GET /users` returns HTTP 200.
 For recovery, remove the old admin role after you verify the replacement.
 The API rejects deletion of an admin and demotion of the last admin.
 
-## Java formatting
+## Formatting and code quality
 
-Java sources use four-space indentation and a 100-character limit. Package and
-import declarations stay on one line and may exceed the limit. Short calls can
-stay on one line. For a multiline method declaration or call, put each parameter
-or argument on its own line. Align the closing parenthesis with the start of the
-statement and keep a short `throws` clause on that line. In a multiline
-`catch`, align each `|` with the first exception type. Use a blank line between
-logical steps, as before the final `chain.doFilter` call in
-[JwtAuthFilter](src/main/java/com/gdsc/boilerplate/springboot/iam/infrastructure/bearer/JwtAuthFilter.java).
+[EditorConfig](.editorconfig) sets four spaces for Java, Gradle and Dockerfile,
+and two spaces for YAML. [Spotless](build.gradle.kts) uses the same
+[Eclipse profile](gradle/eclipse-formatter.xml) for Java sources and tests.
 
-Gradle applies the same rules to production and test sources. You can also import
-the [formatter profile](gradle/eclipse-formatter.xml) into Eclipse.
+- Keep Java lines within 100 characters, except package and import declarations.
+  Spotless sorts static imports first, followed by regular imports.
+- Keep short calls on one line. When wrapping a call or declaration, place each
+  argument or parameter on a separate line. Align the closing parenthesis with
+  the statement and keep a short `throws` clause on that line.
+- Use blank lines between logical steps. In a multiline `catch`, align each
+  `|` with the first exception type.
 
-| From the project root | When to use it |
+| Command | Effect |
 | --- | --- |
-| `./gradlew spotlessApply` | Format Java files after editing. Review the diff before committing. |
-| `./gradlew spotlessCheck` | Check formatting without editing files. |
+| `./gradlew spotlessApply` | Format Java and normalize whitespace in configuration files. |
+| `./gradlew spotlessCheck` | Check the same files without editing them. |
+| `./gradlew check -x test --continue` | Compile and analyze application and test code without starting Docker. |
 
-If Spotless reports `line-length` after formatting, wrap the reported line manually
-and rerun `./gradlew spotlessCheck`.
+Spotless preserves intentional line breaks. If it reports `line-length`, wrap
+that line manually. For Gradle, Docker, CI, application settings and messages,
+Spotless trims trailing whitespace and ensures a final newline. Keep YAML
+indentation and the grouping of related settings intact when editing.
+
+[Checkstyle](gradle/checkstyle.xml) checks imports, naming and statement structure.
+[PMD](gradle/pmd.xml) flags resource leaks, unsafe exception handling and complex
+methods. SpotBugs analyzes compiled classes for defects such as possible null
+dereferences and exposed mutable state. All three fail `check` on findings.
+See the [testing guide](docs/testing.md#7-running-the-full-automated-suite) for reports.
 
 ## Optional examples
 

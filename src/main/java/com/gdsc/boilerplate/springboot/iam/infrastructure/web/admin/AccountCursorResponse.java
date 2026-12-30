@@ -12,4 +12,7 @@ public record AccountCursorResponse(
     @Schema(nullable = true, description = "Use this ID as after_id. Null marks the last page.")
     Long nextAfterId
 ) {
+    public AccountCursorResponse {
+        items = List.copyOf(items);
+    }
 }

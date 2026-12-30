@@ -36,23 +36,22 @@ public class SecurityConfig {
 
     @Bean
     public AuthenticationManager authenticationManager(
-        final AuthenticationConfiguration authenticationConfiguration
-    ) throws Exception {
-        return authenticationConfiguration.getAuthenticationManager();
+        AuthenticationConfiguration configuration
+    ) {
+        return configuration.getAuthenticationManager();
     }
 
     @Bean
     public RequestMatcher publicPostRequestMatcher(List<SecurityPolicyCustomizer> customizers) {
         var paths = PathPatternRequestMatcher.withDefaults();
-        var protectedRoutes =
-            customizers.stream()
-                .flatMap(customizer -> customizer.protectedRoutePatterns().stream())
-                .map(paths::matcher)
-                .toList();
-        var publicPosts =
-            securityProperties.getPublicPostPaths().stream()
-                .map(path -> paths.matcher(HttpMethod.POST, path))
-                .toList();
+        var protectedRoutes = customizers.stream()
+            .flatMap(customizer -> customizer.protectedRoutePatterns().stream())
+            .map(paths::matcher)
+            .toList();
+        var publicPosts = securityProperties.getPublicPostPaths().stream()
+            .map(path -> paths.matcher(HttpMethod.POST, path))
+            .toList();
+
         return request -> protectedRoutes.stream().noneMatch(matcher -> matcher.matches(request))
             && publicPosts.stream().anyMatch(matcher -> matcher.matches(request));
     }
@@ -63,50 +62,48 @@ public class SecurityConfig {
         JwtAuthFilter jwtAuthFilter,
         RequestMatcher publicPostRequestMatcher,
         List<SecurityPolicyCustomizer> customizers
-    ) throws Exception {
-        return http.cors(Customizer.withDefaults())
+    ) {
+        var publicPaths = securityProperties.getPublicPaths().toArray(String[]::new);
+
+        return http
+            .cors(Customizer.withDefaults())
             .csrf(csrf -> csrf.disable())
             .logout(logout -> logout.disable())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
             .authorizeHttpRequests(requests -> {
                 requests.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
                     .permitAll();
-                customizers.forEach(customizer -> customizer.customize(requests));
 
-                requests.requestMatchers(publicPostRequestMatcher)
-                    .permitAll()
-                    .requestMatchers(
-                        securityProperties.getPublicPaths().toArray(String[]::new)
-                    )
-                    .permitAll()
-                    .anyRequest()
-                    .authenticated();
+                // Spring Security uses the first matching rule. Protect module routes first.
+                customizers.forEach(customizer -> customizer.customize(requests));
+                requests.requestMatchers(publicPostRequestMatcher).permitAll();
+                requests.requestMatchers(publicPaths).permitAll();
+                requests.anyRequest().authenticated();
             })
             .exceptionHandling(
-                handling -> handling.authenticationEntryPoint(unauthorizedHandler)
+                handling -> handling
+                    .authenticationEntryPoint(unauthorizedHandler)
                     .accessDeniedHandler(accessDeniedHandler)
             )
             .sessionManagement(
-                management -> management.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             )
             .build();
     }
 
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-
-        SecurityProperties.Cors cors = securityProperties.getCors();
+        var cors = securityProperties.getCors();
+        var configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(cors.getAllowedOrigins());
         configuration.setAllowedMethods(cors.getAllowedMethods());
         configuration.setAllowedHeaders(cors.getAllowedHeaders());
         configuration.setExposedHeaders(cors.getExposedHeaders());
         configuration.setAllowCredentials(cors.isAllowCredentials());
         configuration.setMaxAge(cors.getMaxAge());
-
         configuration.validateAllowCredentials();
 
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
     }

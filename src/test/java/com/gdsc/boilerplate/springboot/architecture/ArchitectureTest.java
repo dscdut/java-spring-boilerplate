@@ -12,6 +12,7 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import static com.tngtech.archunit.library.modules.syntax.ModuleRuleDefinition.modules;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.gdsc.boilerplate.springboot.iam.application.api.AccountLookupFixture;
 import com.gdsc.boilerplate.springboot.iam.application.dto.AccountView;
@@ -24,6 +25,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.tools.ToolProvider;
@@ -36,9 +38,11 @@ class ArchitectureTest {
 
     private static final String ROOT = "com.gdsc.boilerplate.springboot";
     private static final Path MAIN_CLASSES = Path.of("build/classes/java/main");
+
     private static final DescribedPredicate<JavaClass> FEATURE_CLASSES =
         resideInAnyPackage(ROOT + ".*..")
             .and(resideOutsideOfPackages(ROOT + ".bootstrap..", ROOT + ".shared.."));
+
     private static final ArchRule FEATURE_LAYOUT =
         classes()
             .that(FEATURE_CLASSES)
@@ -50,6 +54,7 @@ class ArchitectureTest {
                 ROOT + ".*.application..",
                 ROOT + ".*.infrastructure.."
             );
+
     private static final ArchRule MODULE_ACCESS =
         modules()
             .definedByPackages(ROOT + ".(*)..")
@@ -60,9 +65,11 @@ class ArchitectureTest {
                 resideInAnyPackage(ROOT + ".bootstrap.."),
                 resideInAnyPackage(ROOT + ".*.infrastructure..")
             );
+
     private static final DescribedPredicate<JavaClass> PERSISTENCE_REPOSITORIES =
         resideInAnyPackage(ROOT + ".*.infrastructure.persistence..")
             .and(assignableTo(Repository.class));
+
     private static final ArchRule INNER_LAYERS_DO_NOT_USE_ADAPTERS =
         noClasses()
             .that()
@@ -80,6 +87,7 @@ class ArchitectureTest {
                 )
                     .and(not(PERSISTENCE_REPOSITORIES))
             );
+
     private static final ArchRule FEATURE_LOGIC_DOES_NOT_USE_WEB =
         noClasses()
             .that(FEATURE_CLASSES)
@@ -88,6 +96,7 @@ class ArchitectureTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage(ROOT + ".*.infrastructure.web..");
+
     private static final ArchRule WEB_DOES_NOT_BYPASS_USE_CASES =
         noClasses()
             .that()
@@ -248,10 +257,7 @@ class ArchitectureTest {
     void siblingModuleCannotImportAnotherModulesInternalDto() {
         JavaClasses fixture =
             new ClassFileImporter()
-                .importClasses(
-                    PaymentModuleFixture.InternalDtoCaller.class,
-                    AccountView.class
-                );
+                .importClasses(PaymentModuleFixture.InternalDtoCaller.class, AccountView.class);
         assertThatThrownBy(() -> MODULE_ACCESS.check(fixture))
             .isInstanceOf(AssertionError.class)
             .hasMessageContaining("InternalDtoCaller")
@@ -262,49 +268,49 @@ class ArchitectureTest {
     void rulesRejectAnIsolatedForbiddenDependency(
         @TempDir
         Path probe
-    ) throws Exception {
+    ) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         assertThat(compiler).isNotNull();
 
-        Path source = probe.resolve("source/BoundaryProbe.java");
-        Path classes = probe.resolve("classes");
-        Files.createDirectories(source.getParent());
-        Files.createDirectories(classes);
-        Files.writeString(
-            source,
-            "package com.gdsc.boilerplate.springboot.payment.application;\n"
-                + "public final class BoundaryProbe {\n"
-                + "  com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens"
-                + " tokens;\n"
-                + "  com.gdsc.boilerplate.springboot.iam.infrastructure.persistence."
-                + "LoginCredentials credentials;\n"
-                + "}\n"
+        Path sources = Files.createDirectories(probe.resolve("source"));
+        Path source = sources.resolve("BoundaryProbe.java");
+        Path classes = Files.createDirectories(probe.resolve("classes"));
+        String probeSource = """
+            package com.gdsc.boilerplate.springboot.payment.application;
+
+            import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.LoginCredentials;
+            import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
+
+            public final class BoundaryProbe {
+                JwtTokens tokens;
+                LoginCredentials credentials;
+            }
+            """;
+        Files.writeString(source, probeSource);
+
+        int compileResult = compiler.run(
+            null,
+            null,
+            null,
+            "-classpath",
+            MAIN_CLASSES.toString(),
+            "-d",
+            classes.toString(),
+            source.toString()
         );
-        int compileResult =
-            compiler.run(
-                null,
-                null,
-                null,
-                "-classpath",
-                MAIN_CLASSES.toString(),
-                "-d",
-                classes.toString(),
-                source.toString()
-            );
         assertThat(compileResult).isZero();
 
         JavaClasses forbiddenProbe = new ClassFileImporter().importPath(classes);
-        AssertionError violation =
-            org.assertj.core.api.Assertions.catchThrowableOfType(
-                () -> INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(forbiddenProbe),
-                AssertionError.class
-            );
+        AssertionError violation = catchThrowableOfType(
+            AssertionError.class,
+            () -> INNER_LAYERS_DO_NOT_USE_ADAPTERS.check(forbiddenProbe)
+        );
         assertThat(violation).isNotNull();
         assertThat(violation.getMessage())
             .contains("BoundaryProbe", "JwtTokens", "LoginCredentials");
 
-        Path evidence = Path.of("build/reports/architecture-forbidden-probe.txt");
-        Files.createDirectories(evidence.getParent());
+        Path reports = Files.createDirectories(Path.of("build/reports"));
+        Path evidence = reports.resolve("architecture-forbidden-probe.txt");
         Files.writeString(
             evidence,
             "RED: isolated application -> infrastructure probe failed the rule as expected.\n"
@@ -315,7 +321,7 @@ class ArchitectureTest {
     }
 
     @Test
-    void importsJava25ProductionBytecode() throws Exception {
+    void importsJava25ProductionBytecode() throws IOException {
         Path applicationClass =
             MAIN_CLASSES.resolve("com/gdsc/boilerplate/springboot/Application.class");
         byte[] bytes = Files.readAllBytes(applicationClass);

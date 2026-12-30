@@ -21,10 +21,7 @@ public class ErrorResponseBuilder {
         this.messageAccessor = messageAccessor;
     }
 
-    public ResponseEntity<ApiErrorResponse> error(
-        HttpStatus status,
-        ErrorDescriptor error
-    ) {
+    public ResponseEntity<ApiErrorResponse> error(HttpStatus status, ErrorDescriptor error) {
         return response(
             status,
             HttpHeaders.EMPTY,
@@ -32,16 +29,11 @@ public class ErrorResponseBuilder {
         );
     }
 
-    public ResponseEntity<ApiErrorResponse> validation(
-        List<ApiErrorResponse.Field> fields
-    ) {
+    public ResponseEntity<ApiErrorResponse> validation(List<ApiErrorResponse.Field> fields) {
         return response(
             HttpStatus.BAD_REQUEST,
             HttpHeaders.EMPTY,
-            ApiErrorResponse.validation(
-                resolveMessage(PlatformErrorCode.VALIDATION_FAILED),
-                fields
-            )
+            ApiErrorResponse.validation(resolveMessage(PlatformErrorCode.VALIDATION_FAILED), fields)
         );
     }
 

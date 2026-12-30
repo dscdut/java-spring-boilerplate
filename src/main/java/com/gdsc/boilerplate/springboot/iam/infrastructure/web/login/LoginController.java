@@ -32,10 +32,7 @@ public class LoginController {
         @RequestBody
         LoginRequest loginRequest
     ) {
-        final String token = loginService.login(
-            loginRequest.email(),
-            loginRequest.password()
-        );
+        final String token = loginService.login(loginRequest.email(), loginRequest.password());
         return ResponseEntity.ok(new ApiResponse<>(new LoginResponse(token)));
     }
 }

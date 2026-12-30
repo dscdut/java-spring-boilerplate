@@ -1,7 +1,7 @@
 # Only send the files used by the Dockerfile's COPY instructions.
 *
 !gradlew
-!gradle/
+!gradle/wrapper/
 !settings.gradle.kts
 !build.gradle.kts
 !src/main/

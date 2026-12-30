@@ -20,7 +20,6 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -44,6 +43,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return publicPostRequestMatcher.matches(request);
     }
 
+    // This filter runs before MVC and must clear the context and return a safe 500 on failure.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     @Override
     protected void doFilterInternal(
         HttpServletRequest req,
@@ -59,39 +60,27 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 userId = jwtTokens.getUserIdFromToken(authToken);
             } catch (JWTVerificationException | IllegalArgumentException e) {
                 SecurityContextHolder.clearContext();
-                entryPoint.commence(
-                    req,
-                    res,
-                    new BadCredentialsException("Invalid token", e)
-                );
+                entryPoint.commence(req, res, new BadCredentialsException("Invalid token", e));
                 return;
             }
-            final SecurityContext securityContext =
-                SecurityContextHolder.getContext();
+
+            var securityContext = SecurityContextHolder.getContext();
             if (securityContext.getAuthentication() == null) {
                 try {
                     final String role = users.findRoleNameByUserId(userId)
                         .orElseThrow(InvalidAuthException::new);
-                    final UsernamePasswordAuthenticationToken authentication =
-                        UsernamePasswordAuthenticationToken.authenticated(
-                            userId,
-                            null,
-                            List.of(new SimpleGrantedAuthority(role))
-                        );
+                    var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                        userId,
+                        null,
+                        List.of(new SimpleGrantedAuthority(role))
+                    );
                     authentication.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(req)
                     );
                     securityContext.setAuthentication(authentication);
-                } catch (
-                    InvalidAuthException
-                    | AuthenticationException e
-                ) {
+                } catch (InvalidAuthException | AuthenticationException e) {
                     SecurityContextHolder.clearContext();
-                    entryPoint.commence(
-                        req,
-                        res,
-                        new BadCredentialsException("Invalid token", e)
-                    );
+                    entryPoint.commence(req, res, new BadCredentialsException("Invalid token", e));
                     return;
                 } catch (RuntimeException e) {
                     SecurityContextHolder.clearContext();

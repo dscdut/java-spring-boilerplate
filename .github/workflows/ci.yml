@@ -34,8 +34,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Check formatting and compile
-        run: ./gradlew spotlessCheck compileJava compileTestJava --no-daemon
+      - name: Run Spotless, Checkstyle, PMD and SpotBugs
+        run: ./gradlew check -x test --continue --no-daemon
+
+      - name: Upload static analysis reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-reports
+          path: |
+            build/reports/checkstyle/
+            build/reports/pmd/
+            build/reports/spotbugs/
+          if-no-files-found: ignore
+          retention-days: 7
 
   test:
     name: Test & Build
@@ -89,29 +101,42 @@ jobs:
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "::add-mask::$JWT_SECRET"
           export POSTGRES_PASSWORD JWT_SECRET
+
           trap 'docker compose down --volumes --rmi local' EXIT
           trap 'docker compose logs --tail 100' ERR
           docker compose up -d --build backend
           address=$(docker compose port backend 8080)
+          base_url="http://$address"
+
           curl -fsS --retry 30 --retry-all-errors --retry-delay 2 --max-time 3 \
-            "http://$address/actuator/health" | jq -e '.status == "UP"'
+            "$base_url/actuator/health" | jq -e '.status == "UP"'
           if [[ "$APP_BUILD_TARGET" == aot ]]; then
             docker compose logs backend | grep -F 'Opened AOT cache app.aot'
           else
             docker compose exec -T backend test ! -e /app/app.aot
           fi
-          registration='{"full_name":"First Admin","email":"admin@example.test","password":"Example123","confirm_password":"Example123"}'
-          id=$(curl -fsS --json "$registration" "http://$address/auth/register" | jq -er '.data.id')
+
+          registration='{
+            "full_name": "First Admin",
+            "email": "admin@example.test",
+            "password": "Example123",
+            "confirm_password": "Example123"
+          }'
+          id=$(curl -fsS --json "$registration" "$base_url/auth/register" | jq -er '.data.id')
+
           grant_admin() {
             docker compose exec -T db psql -X -U smoke -d smoke \
               -v account_id="$id" -v email="$1" < scripts/grant-admin.sql
           }
+
           if grant_admin wrong@example.test; then
             exit 1
           fi
           grant_admin admin@example.test
-          token=$(curl -fsS --json '{"email":"admin@example.test","password":"Example123"}' \
-            "http://$address/auth/login" | jq -er '.data.token')
+
+          credentials='{"email":"admin@example.test","password":"Example123"}'
+          token=$(curl -fsS --json "$credentials" "$base_url/auth/login" | jq -er '.data.token')
           echo "::add-mask::$token"
-          curl -fsS -H "Authorization: Bearer $token" "http://$address/users/cursor" \
+
+          curl -fsS -H "Authorization: Bearer $token" "$base_url/users/cursor" \
             | jq -e --argjson id "$id" '.data.items[0].id == $id'

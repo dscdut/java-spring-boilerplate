@@ -26,12 +26,21 @@
         <setting
             id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_enum_constant"
             value="48"/>
-        <!-- Force each enum constant to start on its own line. -->
-        <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="49"/>
-        <setting id="org.eclipse.jdt.core.formatter.alignment_for_record_components" value="48"/>
         <setting
             id="org.eclipse.jdt.core.formatter.alignment_for_arguments_in_annotation"
             value="48"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.alignment_for_expressions_in_array_initializer"
+            value="48"/>
+
+        <setting id="org.eclipse.jdt.core.formatter.alignment_for_record_components" value="48"/>
+
+        <!-- Force each enum constant to start on its own line. -->
+        <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="49"/>
+
+        <setting
+            id="org.eclipse.jdt.core.formatter.keep_record_declaration_on_one_line"
+            value="one_line_if_empty"/>
 
         <!-- JDT uses "delcaration" in this preference key. -->
         <setting
@@ -68,6 +77,9 @@
             value="insert"/>
         <setting
             id="org.eclipse.jdt.core.formatter.insert_new_line_after_annotation_on_parameter"
+            value="insert"/>
+        <setting
+            id="org.eclipse.jdt.core.formatter.insert_space_before_opening_brace_in_array_initializer"
             value="insert"/>
         <setting
             id="org.eclipse.jdt.core.formatter.continuation_indentation_for_array_initializer"

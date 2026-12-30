@@ -2,48 +2,39 @@ package com.gdsc.boilerplate.springboot.bootstrap;
 
 import static io.swagger.v3.oas.models.security.SecurityScheme.Type.HTTP;
 
-import org.springdoc.core.customizers.OpenApiCustomizer;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-
 import com.gdsc.boilerplate.springboot.shared.config.SwaggerProperties;
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
-
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
-import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @RequiredArgsConstructor
 public class SwaggerConfig {
 
+    private static final String BEARER_AUTH = "bearerAuth";
+
     private final SwaggerProperties swaggerProperties;
 
     @Bean
     public OpenAPI openAPI() {
-        final Info apiInformation = getApiInformation();
-        final Components components = new Components();
+        var bearer = new SecurityScheme()
+            .name(BEARER_AUTH)
+            .type(HTTP)
+            .scheme("bearer")
+            .bearerFormat("JWT");
 
-        final String schemeName = "bearerAuth";
-        components.addSecuritySchemes(
-            schemeName,
-            new SecurityScheme()
-                .name(schemeName)
-                .type(HTTP)
-                .scheme("bearer")
-                .bearerFormat("JWT")
-        );
-
-        final OpenAPI openAPI = new OpenAPI();
-        openAPI.setInfo(apiInformation);
-        openAPI.setComponents(components);
-        return openAPI;
+        return new OpenAPI()
+            .info(getApiInformation())
+            .components(new Components().addSecuritySchemes(BEARER_AUTH, bearer));
     }
 
     @Bean
@@ -52,12 +43,12 @@ public class SwaggerConfig {
             if (openApi.getComponents() == null) {
                 openApi.setComponents(new Components());
             }
+
             var components = openApi.getComponents();
-            ModelConverters.getInstance()
-                .readAll(ApiErrorResponse.class)
+            ModelConverters.getInstance().readAll(ApiErrorResponse.class)
                 .forEach((name, schema) -> {
-                    if (components.getSchemas() == null
-                        || !components.getSchemas().containsKey(name)) {
+                    var schemas = components.getSchemas();
+                    if (schemas == null || !schemas.containsKey(name)) {
                         components.addSchemas(name, schema);
                     }
                 });
@@ -66,34 +57,28 @@ public class SwaggerConfig {
             if (schemas == null) {
                 return;
             }
-            schemas
-                .values()
-                .forEach(schema -> {
-                    if (schema instanceof Schema<?> s
-                        && s.getPattern() != null) {
-                        s.setPattern(null); // Remove pattern from schema
-                    }
-                });
+            for (var schema : schemas.values()) {
+                if (schema != null && schema.getPattern() != null) {
+                    schema.setPattern(null);
+                }
+            }
         };
     }
 
     private Info getApiInformation() {
-        final License license = new License();
-        license.setName(swaggerProperties.getAppLicense());
-        license.setUrl(swaggerProperties.getAppLicenseUrl());
+        var license = new License()
+            .name(swaggerProperties.getAppLicense())
+            .url(swaggerProperties.getAppLicenseUrl());
+        var contact = new Contact()
+            .name(swaggerProperties.getContactName())
+            .url(swaggerProperties.getContactUrl())
+            .email(swaggerProperties.getContactMail());
 
-        final Contact contact = new Contact();
-        contact.setName(swaggerProperties.getContactName());
-        contact.setUrl(swaggerProperties.getContactUrl());
-        contact.setEmail(swaggerProperties.getContactMail());
-
-        final Info info = new Info();
-        info.setTitle(swaggerProperties.getAppName());
-        info.setVersion(swaggerProperties.getAppVersion());
-        info.setDescription(swaggerProperties.getAppDescription());
-        info.setLicense(license);
-        info.setContact(contact);
-
-        return info;
+        return new Info()
+            .title(swaggerProperties.getAppName())
+            .version(swaggerProperties.getAppVersion())
+            .description(swaggerProperties.getAppDescription())
+            .license(license)
+            .contact(contact);
     }
 }

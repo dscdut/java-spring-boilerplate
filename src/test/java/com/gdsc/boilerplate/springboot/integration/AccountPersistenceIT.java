@@ -94,25 +94,17 @@ class AccountPersistenceIT {
         budget(
             2,
             1,
-            () -> http.post().uri("/auth/register").body(
-                Map.of(
-                    "email",
-                    email,
-                    "full_name",
-                    "Member",
-                    "password",
-                    password,
-                    "confirm_password",
-                    password
-                )
-            ).exchange().expectStatus().isCreated()
+            () -> http.post().uri("/auth/register")
+                .body(AccountRequests.registration(email, "Member", password))
+                .exchange().expectStatus().isCreated()
         );
         verify(encoder).encode(password);
         budget(
             1,
             1,
             () -> http.post().uri("/auth/login")
-                .body(Map.of("email", email, "password", password)).exchange().expectStatus().isOk()
+                .body(AccountRequests.login(email, password))
+                .exchange().expectStatus().isOk()
         );
         assertThat(stats.getTransactionCount()).isZero();
         assertThat(stats.getEntityLoadCount()).isZero();
@@ -127,7 +119,7 @@ class AccountPersistenceIT {
                    (select id from role where name='MEMBER')
             from users cross join generate_series(1, 100) i where email='reader@example.test'
             """);
-        for (int size : new int[]{1, 10, 100}) {
+        for (int size : new int[] {1, 10, 100}) {
             checkPage(admin, "/users?page_size=" + size, 3);
             checkPage(admin, "/users/cursor?page_size=" + size, 2);
         }
@@ -142,16 +134,6 @@ class AccountPersistenceIT {
         );
     }
 
-    private void checkPage(String admin, String path, int sql) {
-        budget(
-            sql,
-            2,
-            () -> http.get().uri(path).headers(h -> h.setBearerAuth(admin))
-                .exchange().expectStatus().isOk()
-        );
-        assertThat(stats.getEntityLoadCount()).isZero();
-    }
-
     @Test
     void profileAndAdminWritesStayWithinTheirQueryBudgets() {
         String adminEmail = "editor@example.test";
@@ -160,10 +142,7 @@ class AccountPersistenceIT {
         var account = registration.register("Member", email, "Example123");
         var member = tokens.generateToken(account.id());
         String target = "/admin/users/" + account.id();
-        long adminRole = database.queryForObject(
-            "select id from role where name='ADMIN'",
-            Long.class
-        );
+        long adminRole = AccountQueries.roleId(database, "ADMIN");
 
         budget(0, 0, () -> http.get().uri("/users").exchange().expectStatus().isUnauthorized());
         budget(
@@ -178,10 +157,7 @@ class AccountPersistenceIT {
         budget(4, 2, () -> update("/users", member, "Renamed", changed, null, 200));
         budget(3, 2, () -> update("/users", member, "Rejected", adminEmail, null, 409));
         assertThat(
-            database.queryForMap(
-                "select fullname, email from users where id = ?",
-                account.id()
-            )
+            database.queryForMap("select fullname, email from users where id = ?", account.id())
         ).containsEntry("fullname", "Renamed").containsEntry("email", changed);
 
         budget(3, 2, () -> update(target, admin, "Renamed", adminEmail, -1L, 409));
@@ -208,6 +184,16 @@ class AccountPersistenceIT {
             () -> http.get().uri("/users").headers(h -> h.setBearerAuth(member))
                 .exchange().expectStatus().isUnauthorized()
         );
+    }
+
+    private void checkPage(String admin, String path, int sql) {
+        budget(
+            sql,
+            2,
+            () -> http.get().uri(path).headers(h -> h.setBearerAuth(admin))
+                .exchange().expectStatus().isOk()
+        );
+        assertThat(stats.getEntityLoadCount()).isZero();
     }
 
     private String createAdmin(String email) {

@@ -15,9 +15,7 @@ public class AccountUserDetailsService implements UserDetailsService {
     private final UserRepository users;
 
     @Override
-    public UserDetails loadUserByUsername(
-        String email
-    ) throws UsernameNotFoundException {
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         var account = users.findByEmail(email)
             .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         // Login uses email; the authenticated name becomes the immutable JWT subject.

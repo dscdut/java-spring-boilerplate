@@ -23,11 +23,7 @@ public class RegistrationService implements RegistrationUseCase {
     private final TransactionTemplate transactions;
 
     @Override
-    public AccountView register(
-        String fullName,
-        String email,
-        String password
-    ) {
+    public AccountView register(String fullName, String email, String password) {
         var passwordHash = passwordEncoder.encode(password);
         var account = transactions.execute(status -> createAccount(fullName, email, passwordHash));
         log.info("Registered account {}", account.id());
@@ -37,9 +33,7 @@ public class RegistrationService implements RegistrationUseCase {
     private AccountView createAccount(String fullName, String email, String passwordHash) {
         var memberRole = roleRepository.findByName(AccountPolicy.MEMBER);
         if (memberRole == null) {
-            throw new IllegalStateException(
-                "Missing seeded role " + AccountPolicy.MEMBER
-            );
+            throw new IllegalStateException("Missing seeded role " + AccountPolicy.MEMBER);
         }
 
         var user = User.register(fullName, email, passwordHash, memberRole);

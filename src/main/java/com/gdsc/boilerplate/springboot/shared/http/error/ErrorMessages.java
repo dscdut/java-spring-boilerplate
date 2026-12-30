@@ -18,20 +18,14 @@ public class ErrorMessages {
         AppProperties appProperties
     ) {
         this.messageSource = messageSource;
-        this.defaultLocale = Locale.forLanguageTag(
-            appProperties.getDefaultLocale()
-        );
+        this.defaultLocale = Locale.forLanguageTag(appProperties.getDefaultLocale());
     }
 
     public String getMessage(ErrorDescriptor error, Object... parameters) {
         return getMessage(defaultLocale, error, parameters);
     }
 
-    public String getMessage(
-        Locale locale,
-        ErrorDescriptor error,
-        Object... parameters
-    ) {
+    public String getMessage(Locale locale, ErrorDescriptor error, Object... parameters) {
         Locale targetLocale = locale == null ? defaultLocale : locale;
 
         return messageSource.getMessage(

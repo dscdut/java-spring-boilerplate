@@ -129,10 +129,9 @@ Target real integration boundaries such as database constraints, HTTP serializat
 void register_existingEmail_returnsConflict() {
     // Arrange
     String email = java.util.UUID.randomUUID() + "@example.test";
-    var registration = Map.of("email", email, "full_name", "Test Member",
-            "password", "Example123", "confirm_password", "Example123");
+    var registration = AccountRequests.registration(email, "Test Member", "Example123");
     http.post().uri("/auth/register").body(registration)
-            .exchange().expectStatus().isCreated();
+        .exchange().expectStatus().isCreated();
 
     // Act
     var response = http.post().uri("/auth/register").body(registration).exchange();
@@ -143,6 +142,9 @@ void register_existingEmail_returnsConflict() {
 }
 ```
 
+[AccountRequests](../src/test/java/com/gdsc/boilerplate/springboot/integration/AccountRequests.java)
+builds registration and login payloads and reads successful responses.
+For a malformed request, show the invalid field directly in the test.
 Run this fixture with `./gradlew test --tests '*AuthenticationIT'`.
 
 ### System test template
@@ -205,8 +207,23 @@ From the repository root, with Java 25 and Docker running, execute:
 ./gradlew check bootJar
 ```
 
-Gradle runs the Java tests, checks formatting and builds the executable JAR.
-Open `build/reports/tests/test/index.html` to inspect failures.
+For a faster check without Docker, run `./gradlew check -x test --continue`.
+This runs the same formatting and static analysis tasks as the CI lint job.
+It compiles both source sets and reports all failing checks in one run.
+
+| Check | HTML report under `build/reports/` |
+| --- | --- |
+| Checkstyle | `checkstyle/main.html` and `checkstyle/test.html` |
+| PMD | `pmd/main.html` and `pmd/test.html` |
+| SpotBugs | `spotbugs/main.html` and `spotbugs/test.html` |
+| JUnit, including integration tests | `tests/test/index.html` |
+
+CI keeps failed lint reports in `static-analysis-reports` for seven days.
+To investigate one finding, run its task directly, such as `./gradlew spotbugsTest`.
+SpotBugs uses maximum analysis effort and blocks medium- and high-confidence findings.
+Keep exceptions local to the affected rule and code, as in the
+[JPA association filter](../gradle/spotbugs-exclude.xml).
+
 [CI](../.github/workflows/ci.yml) starts each Docker target with a fresh PostgreSQL
 database and checks registration, the admin grant, login and cursor pagination.
 The `plain` image must omit `app.aot`. The `aot` job requires the JVM to load

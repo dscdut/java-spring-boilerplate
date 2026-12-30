@@ -25,5 +25,4 @@ public record UpdateUserRequest(
 
     @NotNull(message = "{role_id_not_empty}")
     Long roleId
-) {
-}
+) {}

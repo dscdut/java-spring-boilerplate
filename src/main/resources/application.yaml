@@ -4,22 +4,28 @@ spring:
   threads:
     virtual:
       enabled: ${VIRTUAL_THREADS_ENABLED:true}
+
   datasource:
     url: jdbc:postgresql://${POSTGRES_DB_SERVER_ADDRESS:localhost}:${POSTGRES_DB_SERVER_PORT:${POSTGRES_HOST_PORT:5432}}/${POSTGRES_DB}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
+
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
       connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:30000}
       # The last-admin check needs a new snapshot after the role lock.
       transaction-isolation: TRANSACTION_READ_COMMITTED
       data-source-properties:
-        options: -c statement_timeout=${DB_STATEMENT_TIMEOUT:15s} -c lock_timeout=${DB_LOCK_TIMEOUT:3s}
+        options: >-
+          -c statement_timeout=${DB_STATEMENT_TIMEOUT:15s}
+          -c lock_timeout=${DB_LOCK_TIMEOUT:3s}
         # PostgreSQL can include the actual email in unique constraint errors.
         logServerErrorDetail: false
+
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:true}
     change-log: ${LIQUIBASE_CHANGE_LOG:classpath:db/changelog/db.changelog-master.yaml}
+
   jpa:
     open-in-view: false
     hibernate:
@@ -42,6 +48,7 @@ security:
     - /v3/api-docs/**
     - /swagger-ui/**
     - /api-docs
+
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
     allowed-methods: ${CORS_ALLOWED_METHODS:GET,POST,PUT,PATCH,DELETE,OPTIONS}
@@ -49,6 +56,14 @@ security:
     exposed-headers: ${CORS_EXPOSED_HEADERS:Location}
     allow-credentials: ${CORS_ALLOW_CREDENTIALS:false}
     max-age: ${CORS_MAX_AGE:3600s}
+
+jwt:
+  issuer: ${JWT_ISSUER:}
+  secretKey: ${JWT_SECRET:}
+  expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
+  min-secret-bytes: ${JWT_MIN_SECRET_BYTES:32}
+  header-name: ${JWT_HEADER_NAME:Authorization}
+  token-prefix: ${JWT_TOKEN_PREFIX:Bearer }
 
 springdoc:
   api-docs:
@@ -62,6 +77,19 @@ springdoc:
   override-with-generic-response: false
   default-produces-media-type: application/json
   packages-to-scan: com.gdsc.boilerplate.springboot
+
+swagger:
+  app-name: ${SWAGGER_APP_NAME:Spring Boot Boilerplate Project}
+  app-description: >-
+    ${SWAGGER_APP_DESCRIPTION:Spring Boot Boilerplate is a starter kit with Spring Boot,
+    Spring Data JPA, Liquibase, Spring Validation, Spring Security + JWT, PostgreSQL,
+    MapStruct, Lombok, and OpenAPI.}
+  app-version: ${SWAGGER_APP_VERSION:1.0.0}
+  app-license: ${SWAGGER_APP_LICENSE:Apache 2.0}
+  app-license-url: ${SWAGGER_APP_LICENSE_URL:https://www.apache.org/licenses/LICENSE-2.0.html}
+  contact-name: ${SWAGGER_CONTACT_NAME:GDSC DUT}
+  contact-mail: ${SWAGGER_CONTACT_MAIL:dsc.dut@gmail.com}
+  contact-url: ${SWAGGER_CONTACT_URL:https://gdsc.community.dev/}
 
 management:
   endpoint:
@@ -81,21 +109,3 @@ logging:
   level:
     org.springframework: INFO
     com.gdsc.boilerplate.springboot: INFO
-
-jwt:
-  issuer: ${JWT_ISSUER:}
-  secretKey: ${JWT_SECRET:}
-  expirationMinute: ${JWT_EXPIRATION_MINUTES:10}
-  min-secret-bytes: ${JWT_MIN_SECRET_BYTES:32}
-  header-name: ${JWT_HEADER_NAME:Authorization}
-  token-prefix: ${JWT_TOKEN_PREFIX:Bearer }
-
-swagger:
-  contact-name: ${SWAGGER_CONTACT_NAME:GDSC DUT}
-  contact-mail: ${SWAGGER_CONTACT_MAIL:dsc.dut@gmail.com}
-  contact-url: ${SWAGGER_CONTACT_URL:https://gdsc.community.dev/}
-  app-name: ${SWAGGER_APP_NAME:Spring Boot Boilerplate Project}
-  app-description: ${SWAGGER_APP_DESCRIPTION:Spring Boot Boilerplate is a starter kit with Spring Boot, Spring Data JPA, Liquibase, Spring Validation, Spring Security + JWT, PostgreSQL, MapStruct, Lombok, and OpenAPI.}
-  app-version: ${SWAGGER_APP_VERSION:1.0.0}
-  app-license-url: ${SWAGGER_APP_LICENSE_URL:https://www.apache.org/licenses/LICENSE-2.0.html}
-  app-license: ${SWAGGER_APP_LICENSE:Apache 2.0}

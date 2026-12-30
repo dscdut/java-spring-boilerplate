@@ -1,14 +1,15 @@
 package com.gdsc.boilerplate.springboot.bootstrap;
 
 import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse;
+import com.gdsc.boilerplate.springboot.shared.http.error.ApiErrorResponse.Field;
 import com.gdsc.boilerplate.springboot.shared.http.error.ErrorResponseBuilder;
 import com.gdsc.boilerplate.springboot.shared.http.error.InvalidSyntaxException;
 import com.gdsc.boilerplate.springboot.shared.http.error.PlatformErrorCode;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
-import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
@@ -32,7 +33,7 @@ public class GlobalErrorHandler {
     private final ErrorResponseBuilder errors;
 
     public GlobalErrorHandler() {
-        this.errors = new ErrorResponseBuilder();
+        this(new ErrorResponseBuilder());
     }
 
     @Autowired
@@ -40,60 +41,23 @@ public class GlobalErrorHandler {
         this.errors = errors;
     }
 
-    @ExceptionHandler({
-        MethodArgumentNotValidException.class,
-        ConstraintViolationException.class,
-    })
-    ResponseEntity<ApiErrorResponse> validation(Exception exception) {
-        List<ApiErrorResponse.Field> fields;
-        if (exception instanceof MethodArgumentNotValidException invalid) {
-            fields = invalid
-                .getBindingResult()
-                .getFieldErrors()
-                .stream()
-                .map(
-                    error -> new ApiErrorResponse.Field(
-                        wireName(error.getField()),
-                        fieldCode(error.getCode())
-                    )
-                )
-                .distinct()
-                .sorted(
-                    Comparator.comparing(
-                        ApiErrorResponse.Field::field
-                    ).thenComparing(ApiErrorResponse.Field::code)
-                )
-                .toList();
-        } else {
-            fields = ((ConstraintViolationException) exception)
-                .getConstraintViolations()
-                .stream()
-                .map(
-                    error -> new ApiErrorResponse.Field(
-                        wireName(
-                            error
-                                .getPropertyPath()
-                                .toString()
-                                .replaceAll("^.*\\.", "")
-                        ),
-                        fieldCode(
-                            error
-                                .getConstraintDescriptor()
-                                .getAnnotation()
-                                .annotationType()
-                                .getSimpleName()
-                        )
-                    )
-                )
-                .distinct()
-                .sorted(
-                    Comparator.comparing(
-                        ApiErrorResponse.Field::field
-                    ).thenComparing(ApiErrorResponse.Field::code)
-                )
-                .toList();
-        }
-        return errors.validation(fields);
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ApiErrorResponse> invalidBody(MethodArgumentNotValidException ex) {
+        var fields = ex.getFieldErrors().stream()
+            .map(error -> new Field(wireName(error.getField()), fieldCode(error.getCode())));
+        return validation(fields);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<ApiErrorResponse> invalidParameters(ConstraintViolationException ex) {
+        var fields = ex.getConstraintViolations().stream().map(violation -> {
+            String path = violation.getPropertyPath().toString();
+            String parameter = path.replaceAll("^.*\\.", "");
+            var annotation = violation.getConstraintDescriptor().getAnnotation();
+            String constraint = annotation.annotationType().getSimpleName();
+            return new Field(wireName(parameter), fieldCode(constraint));
+        });
+        return validation(fields);
     }
 
     @ExceptionHandler(InvalidSyntaxException.class)
@@ -102,19 +66,15 @@ public class GlobalErrorHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    ResponseEntity<?> other(Exception ex) {
-        if (ex instanceof HttpMessageNotReadableException ||
-            ex instanceof MethodArgumentTypeMismatchException) {
-            return errors.error(
-                HttpStatus.BAD_REQUEST,
-                PlatformErrorCode.INVALID_REQUEST
-            );
+    ResponseEntity<ApiErrorResponse> other(Exception ex) {
+        if (ex instanceof HttpMessageNotReadableException
+            || ex instanceof MethodArgumentTypeMismatchException) {
+            return errors.error(HttpStatus.BAD_REQUEST, PlatformErrorCode.INVALID_REQUEST);
         }
-        if (ex instanceof ErrorResponse errorResponse) {
-            HttpStatus status = HttpStatus.valueOf(
-                errorResponse.getStatusCode().value()
-            );
-            PlatformErrorCode errorCode = switch (status) {
+
+        if (ex instanceof ErrorResponse response) {
+            HttpStatus status = HttpStatus.valueOf(response.getStatusCode().value());
+            PlatformErrorCode error = switch (status) {
                 case NOT_FOUND -> PlatformErrorCode.NOT_FOUND;
                 case METHOD_NOT_ALLOWED -> PlatformErrorCode.METHOD_NOT_ALLOWED;
                 case UNSUPPORTED_MEDIA_TYPE -> PlatformErrorCode.UNSUPPORTED_MEDIA_TYPE;
@@ -123,10 +83,11 @@ public class GlobalErrorHandler {
             };
             return errors.response(
                 status,
-                errorResponse.getHeaders(),
-                ApiErrorResponse.of(errorCode.code(), status.getReasonPhrase())
+                response.getHeaders(),
+                ApiErrorResponse.of(error.code(), status.getReasonPhrase())
             );
         }
+
         log.error("Unhandled request failure", ex);
         return errors.error(
             HttpStatus.INTERNAL_SERVER_ERROR,
@@ -134,27 +95,25 @@ public class GlobalErrorHandler {
         );
     }
 
+    private ResponseEntity<ApiErrorResponse> validation(Stream<Field> fields) {
+        var ordered = fields.distinct()
+            .sorted(Comparator.comparing(Field::field).thenComparing(Field::code))
+            .toList();
+        return errors.validation(ordered);
+    }
+
     private static String wireName(String field) {
-        return CAMEL.matcher(field)
-            .replaceAll("$1_$2")
-            .toLowerCase(Locale.ROOT);
+        return CAMEL.matcher(field).replaceAll("$1_$2").toLowerCase(Locale.ROOT);
     }
 
     private static String fieldCode(String constraint) {
-        if (constraint == null)
-            return "INVALID";
         return switch (constraint) {
             case "NotBlank", "NotEmpty", "NotNull" -> "REQUIRED";
             case "Email", "Pattern" -> "INVALID_FORMAT";
-            case
-                "Positive",
-                "PositiveOrZero",
-                "Min",
-                "Max",
-                "DecimalMin",
-                "DecimalMax" -> "OUT_OF_RANGE";
+            case "Positive", "PositiveOrZero", "Min", "Max", "DecimalMin", "DecimalMax" ->
+                "OUT_OF_RANGE";
             case "Size", "Length", "MaxUtf8Bytes" -> "INVALID_LENGTH";
-            default -> "INVALID";
+            case null, default -> "INVALID";
         };
     }
 }

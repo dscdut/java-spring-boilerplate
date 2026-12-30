@@ -12,7 +12,7 @@ import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 @Component
-public class JwtTokens implements TokenIssuer {
+public final class JwtTokens implements TokenIssuer {
 
     private final Algorithm algorithm;
     private final JWTVerifier verifier;
@@ -46,12 +46,8 @@ public class JwtTokens implements TokenIssuer {
         if (!Objects.equals(jwt.getIssuer(), issuer)) {
             throw new JWTVerificationException("Token issuer does not match configuration");
         }
-        if (jwt.getExpiresAt() == null ||
-            jwt.getSubject() == null ||
-            jwt.getSubject().isBlank()) {
-            throw new JWTVerificationException(
-                "Token is missing required claims"
-            );
+        if (jwt.getExpiresAt() == null || jwt.getSubject() == null || jwt.getSubject().isBlank()) {
+            throw new JWTVerificationException("Token is missing required claims");
         }
         try {
             return Long.parseLong(jwt.getSubject());

@@ -11,33 +11,26 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 public class MessageConfig {
 
     @Bean
-    MessageSource exceptionMessageSource(AppProperties appProperties) {
-        final ReloadableResourceBundleMessageSource messageSource =
-            new ReloadableResourceBundleMessageSource();
-        messageSource.setBasename(
-            "classpath:/messages/exception/ExceptionMessages"
-        );
-        messageSource.setDefaultEncoding(appProperties.getDefaultEncoding());
-        return messageSource;
+    MessageSource exceptionMessageSource(AppProperties properties) {
+        return messageSource("classpath:/messages/exception/ExceptionMessages", properties);
     }
 
     @Bean
-    public MessageSource validationMessageSource(AppProperties appProperties) {
-        final ReloadableResourceBundleMessageSource messageSource =
-            new ReloadableResourceBundleMessageSource();
-        messageSource.setBasename(
-            "classpath:/messages/validation/ValidationMessages"
-        );
-        messageSource.setDefaultEncoding(appProperties.getDefaultEncoding());
-        return messageSource;
+    public MessageSource validationMessageSource(AppProperties properties) {
+        return messageSource("classpath:/messages/validation/ValidationMessages", properties);
     }
 
     @Bean
-    public LocalValidatorFactoryBean getValidator(
-        MessageSource validationMessageSource
-    ) {
-        final LocalValidatorFactoryBean bean = new LocalValidatorFactoryBean();
-        bean.setValidationMessageSource(validationMessageSource);
-        return bean;
+    public LocalValidatorFactoryBean getValidator(MessageSource validationMessageSource) {
+        var validator = new LocalValidatorFactoryBean();
+        validator.setValidationMessageSource(validationMessageSource);
+        return validator;
+    }
+
+    private static MessageSource messageSource(String basename, AppProperties properties) {
+        var source = new ReloadableResourceBundleMessageSource();
+        source.setBasename(basename);
+        source.setDefaultEncoding(properties.getDefaultEncoding());
+        return source;
     }
 }

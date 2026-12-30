@@ -40,10 +40,7 @@ public class AccessErrorHandler {
         AuthenticationException.class,
     })
     ResponseEntity<ApiErrorResponse> unauthorized() {
-        return errors.error(
-            HttpStatus.UNAUTHORIZED,
-            PlatformErrorCode.UNAUTHORIZED
-        );
+        return errors.error(HttpStatus.UNAUTHORIZED, PlatformErrorCode.UNAUTHORIZED);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
