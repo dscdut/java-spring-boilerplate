@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
     })
 @AutoConfigureRestTestClient
 class SwaggerDisabledIT {
+
     @Autowired
     RestTestClient http;
 

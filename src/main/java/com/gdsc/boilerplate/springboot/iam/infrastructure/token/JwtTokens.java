@@ -7,16 +7,17 @@ import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.gdsc.boilerplate.springboot.iam.application.port.TokenIssuer;
 import java.time.Duration;
-import java.util.Date;
+import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
-public class JwtTokens implements TokenIssuer {
+public final class JwtTokens implements TokenIssuer {
 
     private final Algorithm algorithm;
     private final JWTVerifier verifier;
-    private final String issuer;
+    private final @Nullable String issuer;
     private final long expirationMillis;
 
     public JwtTokens(JwtProperties properties) {
@@ -29,15 +30,15 @@ public class JwtTokens implements TokenIssuer {
 
     @Override
     public String generateToken(Long userId) {
-        final long nowMillis = System.currentTimeMillis();
+        var now = Instant.now();
 
         var token = JWT.create().withSubject(Long.toString(userId));
         if (issuer != null) {
             token.withIssuer(issuer);
         }
         return token
-            .withIssuedAt(new Date(nowMillis))
-            .withExpiresAt(new Date(nowMillis + expirationMillis))
+            .withIssuedAt(now)
+            .withExpiresAt(now.plusMillis(expirationMillis))
             .sign(algorithm);
     }
 
@@ -46,12 +47,8 @@ public class JwtTokens implements TokenIssuer {
         if (!Objects.equals(jwt.getIssuer(), issuer)) {
             throw new JWTVerificationException("Token issuer does not match configuration");
         }
-        if (jwt.getExpiresAt() == null ||
-            jwt.getSubject() == null ||
-            jwt.getSubject().isBlank()) {
-            throw new JWTVerificationException(
-                "Token is missing required claims"
-            );
+        if (jwt.getExpiresAt() == null || jwt.getSubject() == null || jwt.getSubject().isBlank()) {
+            throw new JWTVerificationException("Token is missing required claims");
         }
         try {
             return Long.parseLong(jwt.getSubject());

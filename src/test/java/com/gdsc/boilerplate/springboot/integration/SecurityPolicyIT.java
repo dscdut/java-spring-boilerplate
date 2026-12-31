@@ -1,14 +1,17 @@
 package com.gdsc.boilerplate.springboot.integration;
 
+import static com.gdsc.boilerplate.springboot.integration.AccountRequests.jsonBody;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.gdsc.boilerplate.springboot.iam.infrastructure.token.JwtTokens;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
@@ -33,10 +36,11 @@ import tools.jackson.databind.JsonNode;
         "spring.datasource.password=test",
         "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "jwt.issuer=",
-        "management.endpoints.web.exposure.include=health,metrics",
-        "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**",
+        "management.endpoints.web.exposure.include=health,metrics,env",
+        "security.public-post-paths=/auth/login,/auth/register,/policy/public,/admin/**,"
+            + "/users/cursor",
         "security.public-paths=/actuator/health,/v3/api-docs/**,/swagger-ui/**,"
-            + "/api-docs,/admin/**,/policy/read",
+            + "/api-docs,/admin/**,/policy/read,/users/cursor",
         "security.cors.allowed-origins=https://client.example",
         "security.cors.allowed-methods=GET,POST,OPTIONS",
         "security.cors.allowed-headers=Authorization,Content-Type,X-Policy-Test",
@@ -77,10 +81,7 @@ class SecurityPolicyIT {
             h.setOrigin("https://client.example");
         }).exchange().expectStatus().isOk()
             .expectHeader()
-            .valueMatches(
-                HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
-                "Location, *X-Policy-Response"
-            )
+            .valueMatches(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "Location, *X-Policy-Response")
             .expectBody(String.class).isEqualTo("ok");
 
         http.options().uri("/policy/public").headers(h -> {
@@ -106,20 +107,29 @@ class SecurityPolicyIT {
 
     @Test
     void registrationIgnoresInvalidBearerToken() {
-        http.post().uri("/auth/register").headers(h -> h.setBearerAuth("not-a-jwt"))
-            .body(
-                Map.of(
-                    "email",
-                    "stale-token-register@example.test",
-                    "full_name",
-                    "Test Member",
-                    "password",
-                    PASSWORD,
-                    "confirm_password",
-                    PASSWORD
-                )
-            )
+        String email = "stale-token-register@example.test";
+        http.post().uri("/auth/register")
+            .headers(h -> h.setBearerAuth("not-a-jwt"))
+            .body(AccountRequests.registration(email, "Test Member", PASSWORD))
             .exchange().expectStatus().isCreated();
+    }
+
+    @Test
+    void profileWrite_browserCookiesRequireCsrfUnlessUsingBearerAuth() {
+        String token = createAndLogin("csrf");
+        String cookie = "session=" + token;
+        var update = Map.of("full_name", "Updated", "email", "csrf-updated@example.test");
+
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie).body(update)
+            .exchange().expectStatus().isForbidden()
+            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie)
+            .headers(h -> h.setBearerAuth("invalid")).body(update)
+            .exchange().expectStatus().isUnauthorized();
+        http.put().uri("/users").header(HttpHeaders.COOKIE, cookie)
+            .headers(h -> h.setBearerAuth(token)).body(update)
+            .exchange().expectStatus().isOk()
+            .expectHeader().doesNotExist(HttpHeaders.SET_COOKIE);
     }
 
     @Test
@@ -156,32 +166,26 @@ class SecurityPolicyIT {
         http.post().uri("/admin/policy/overlap").headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isOk().expectBody(String.class).isEqualTo("admin");
 
-        http.get().uri("/users").exchange().expectStatus().isUnauthorized()
-            .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
-        http.get().uri("/users").headers(h -> h.setBearerAuth(member)).exchange().expectStatus()
-            .isForbidden()
-            .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
-        http.get().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange().expectStatus()
-            .isOk();
-        http.head().uri("/users").exchange().expectStatus().isUnauthorized();
-        http.head().uri("/users").headers(h -> h.setBearerAuth(member)).exchange()
-            .expectStatus().isForbidden();
-        http.head().uri("/users").headers(h -> h.setBearerAuth(admin)).exchange()
-            .expectStatus().isOk();
-        long adminId = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            adminEmail
-        );
+        for (String path : List.of("/users", "/users/cursor")) {
+            http.get().uri(path).exchange().expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
+            http.get().uri(path).headers(h -> h.setBearerAuth(member)).exchange().expectStatus()
+                .isForbidden()
+                .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+            http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange().expectStatus()
+                .isOk();
+            http.head().uri(path).exchange().expectStatus().isUnauthorized();
+            http.head().uri(path).headers(h -> h.setBearerAuth(member)).exchange()
+                .expectStatus().isForbidden();
+            http.head().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
+                .expectStatus().isOk();
+        }
+        long adminId = AccountQueries.userId(database, adminEmail);
         http.delete().uri("/admin/users/{id}", adminId).headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
-            database.queryForObject(
-                "select count(*) from users where id = ?",
-                Long.class,
-                adminId
-            )
+            database.queryForObject("select count(*) from users where id = ?", Long.class, adminId)
         ).isEqualTo(1L);
         String otherEmail = "policy-other-admin@example.test";
         create(otherEmail);
@@ -192,24 +196,63 @@ class SecurityPolicyIT {
                 """,
             otherEmail
         );
-        long otherId = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            otherEmail
-        );
+        long otherId = AccountQueries.userId(database, otherEmail);
         http.delete().uri("/admin/users/{id}", otherId).headers(h -> h.setBearerAuth(admin))
             .exchange().expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
         assertThat(
-            database.queryForObject(
-                "select count(*) from users where id = ?",
-                Long.class,
-                otherId
-            )
+            database.queryForObject("select count(*) from users where id = ?", Long.class, otherId)
         ).isOne();
         http.delete().uri("/admin/users/999999").headers(h -> h.setBearerAuth(member)).exchange()
             .expectStatus().isForbidden()
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
+    }
+
+    @Test
+    void cursorReturnsAnExclusiveIdAndStopsAtTheLastItem() {
+        String admin = createCursorAdmin();
+        long adminId = jwtTokens.getUserIdFromToken(admin);
+        create("cursor-last@example.test");
+        var ids = database.queryForList("select id from users order by id", Long.class);
+        String path = "/users/cursor?page_size=1";
+        JsonNode first = jsonBody(
+            http.get().uri(path).headers(h -> h.setBearerAuth(admin)).exchange()
+                .expectStatus().isOk().returnResult(JsonNode.class)
+        );
+        assertThat(first.path("data").propertyNames())
+            .containsExactlyInAnyOrder("items", "next_after_id");
+        assertThat(first.at("/data/items").size()).isOne();
+        assertThat(first.at("/data/items/0/id").longValue()).isEqualTo(ids.getFirst());
+        assertThat(first.at("/data/next_after_id").longValue()).isEqualTo(ids.getFirst());
+
+        JsonNode last = jsonBody(
+            http.get().uri(path + "&after_id={id}", adminId)
+                .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isOk()
+                .returnResult(JsonNode.class)
+        );
+        assertThat(last.at("/data/items/0/id").longValue()).isEqualTo(ids.getLast());
+        assertThat(last.at("/data/next_after_id").isNull()).isTrue();
+        http.get().uri(path + "&after_id={id}", ids.getLast()).headers(h -> h.setBearerAuth(admin))
+            .exchange().expectStatus().isOk().expectBody().jsonPath("$.data.items").isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"after_id, 0", "page_size, 0", "page_size, 101"})
+    void cursor_outOfRange_reportsInvalidField(String field, int value) {
+        String admin = createCursorAdmin();
+        http.get().uri("/users/cursor?" + field + "=" + value)
+            .headers(h -> h.setBearerAuth(admin)).exchange().expectStatus().isBadRequest()
+            .expectBody().jsonPath("$.error.code").isEqualTo("VALIDATION_FAILED")
+            .jsonPath("$.error.fields[0].field").isEqualTo(field)
+            .jsonPath("$.error.fields[0].code").isEqualTo("OUT_OF_RANGE");
+    }
+
+    @Test
+    void cursor_nonNumericId_returnsInvalidRequest() {
+        String admin = createCursorAdmin();
+        http.get().uri("/users/cursor?after_id=x").headers(h -> h.setBearerAuth(admin))
+            .exchange().expectStatus().isBadRequest()
+            .expectBody().jsonPath("$.error.code").isEqualTo("INVALID_REQUEST");
     }
 
     @Test
@@ -260,13 +303,10 @@ class SecurityPolicyIT {
     void acceptsLegacyNoIssuerTokenSignedWithSameKeyAndRejectsInvalidClaims() {
         String email = "legacy-" + System.nanoTime() + "@example.test";
         create(email);
-        long id = database.queryForObject(
-            "select id from users where email = ?",
-            Long.class,
-            email
-        );
-        String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(new Date())
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+        long id = AccountQueries.userId(database, email);
+        var now = Instant.now();
+        String legacy = JWT.create().withSubject(Long.toString(id)).withIssuedAt(now)
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         assertThat(jwtTokens.getUserIdFromToken(legacy)).isEqualTo(id);
         http.get().uri("/users").headers(h -> h.setBearerAuth(legacy)).exchange().expectStatus()
@@ -274,26 +314,32 @@ class SecurityPolicyIT {
             .expectBody().jsonPath("$.error.code").isEqualTo("FORBIDDEN");
 
         String absentSubject = JWT.create()
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String absentExpiry = JWT.create().withSubject(Long.toString(id))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String wrongKey = JWT.create().withSubject(Long.toString(id))
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("wrong-test-key"));
         String wrongIssuer = JWT.create().withSubject(Long.toString(id))
             .withIssuer("unexpected-issuer")
-            .withExpiresAt(new Date(System.currentTimeMillis() + 60_000))
+            .withExpiresAt(now.plusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
         String expired = JWT.create().withSubject(Long.toString(id))
-            .withExpiresAt(new Date(System.currentTimeMillis() - 60_000))
+            .withExpiresAt(now.minusSeconds(60))
             .sign(Algorithm.HMAC256("test-only-signing-key-for-integration-tests"));
-        for (String token : new String[]{absentSubject, absentExpiry, wrongKey, wrongIssuer,
-            expired, "not.a.jwt"}) {
-            JsonNode error = http.get().uri("/users").headers(h -> h.setBearerAuth(token))
-                .exchange()
-                .expectStatus().isUnauthorized().expectBody(JsonNode.class).returnResult()
-                .getResponseBody();
+        for (String token : new String[] {
+            absentSubject,
+            absentExpiry,
+            wrongKey,
+            wrongIssuer,
+            expired,
+            "not.a.jwt"}) {
+            JsonNode error = jsonBody(
+                http.get().uri("/users").headers(h -> h.setBearerAuth(token))
+                    .exchange()
+                    .expectStatus().isUnauthorized().returnResult(JsonNode.class)
+            );
             assertThat(error.at("/error/code").asString()).isEqualTo("UNAUTHORIZED");
         }
     }
@@ -310,19 +356,19 @@ class SecurityPolicyIT {
             .expectBody().jsonPath("$.error.code").isEqualTo("UNAUTHORIZED");
     }
 
+    private String createCursorAdmin() {
+        String token = createAndLogin("cursor-admin");
+        database.update(
+            "update users set role_id = (select id from role where name = 'ADMIN') where id = ?",
+            jwtTokens.getUserIdFromToken(token)
+        );
+        return token;
+    }
+
     private void create(String email) {
-        http.post().uri("/auth/register").body(
-            Map.of(
-                "email",
-                email,
-                "full_name",
-                "Test Member",
-                "password",
-                PASSWORD,
-                "confirm_password",
-                PASSWORD
-            )
-        ).exchange().expectStatus()
+        http.post().uri("/auth/register")
+            .body(AccountRequests.registration(email, "Test Member", PASSWORD))
+            .exchange().expectStatus()
             .isCreated();
     }
 
@@ -333,10 +379,7 @@ class SecurityPolicyIT {
     }
 
     private String login(String email) {
-        return http.post().uri("/auth/login").body(Map.of("email", email, "password", PASSWORD))
-            .exchange()
-            .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody()
-            .at("/data/token").asString();
+        return AccountRequests.loginToken(http, email, PASSWORD);
     }
 
     @TestComponent

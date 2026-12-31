@@ -1,6 +1,7 @@
 package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -10,7 +11,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class ErrorResponseBuilder {
 
-    private final ErrorMessages messageAccessor;
+    private final @Nullable ErrorMessages messageAccessor;
 
     public ErrorResponseBuilder() {
         this.messageAccessor = null;
@@ -21,10 +22,7 @@ public class ErrorResponseBuilder {
         this.messageAccessor = messageAccessor;
     }
 
-    public ResponseEntity<ApiErrorResponse> error(
-        HttpStatus status,
-        ErrorDescriptor error
-    ) {
+    public ResponseEntity<ApiErrorResponse> error(HttpStatus status, ErrorDescriptor error) {
         return response(
             status,
             HttpHeaders.EMPTY,
@@ -32,16 +30,11 @@ public class ErrorResponseBuilder {
         );
     }
 
-    public ResponseEntity<ApiErrorResponse> validation(
-        List<ApiErrorResponse.Field> fields
-    ) {
+    public ResponseEntity<ApiErrorResponse> validation(List<ApiErrorResponse.Field> fields) {
         return response(
             HttpStatus.BAD_REQUEST,
             HttpHeaders.EMPTY,
-            ApiErrorResponse.validation(
-                resolveMessage(PlatformErrorCode.VALIDATION_FAILED),
-                fields
-            )
+            ApiErrorResponse.validation(resolveMessage(PlatformErrorCode.VALIDATION_FAILED), fields)
         );
     }
 

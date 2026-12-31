@@ -18,12 +18,7 @@ public class SecurityProperties {
         List.of("/auth/login", "/auth/register")
     );
     private List<String> publicPaths = new ArrayList<>(
-        List.of(
-            "/actuator/health",
-            "/v3/api-docs/**",
-            "/swagger-ui/**",
-            "/api-docs"
-        )
+        List.of("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/api-docs")
     );
     private Cors cors = new Cors();
 
@@ -36,17 +31,9 @@ public class SecurityProperties {
             List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
         private List<String> allowedHeaders = new ArrayList<>(
-            List.of(
-                "Authorization",
-                "Content-Type",
-                "Accept",
-                "Origin",
-                "X-Requested-With"
-            )
+            List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With")
         );
-        private List<String> exposedHeaders = new ArrayList<>(
-            List.of("Location")
-        );
+        private List<String> exposedHeaders = new ArrayList<>(List.of("Location"));
         private boolean allowCredentials = false;
         private Duration maxAge = Duration.ofHours(1);
     }

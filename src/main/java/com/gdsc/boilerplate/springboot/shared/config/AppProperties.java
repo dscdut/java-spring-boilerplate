@@ -18,15 +18,6 @@ public class AppProperties {
     private String defaultLocale = Locale.ENGLISH.toLanguageTag();
     private Pagination pagination = new Pagination();
 
-    @Getter
-    @Setter
-    public static class Pagination {
-
-        private int defaultPage = 1;
-        private int defaultPageSize = 10;
-        private int maxPageSize = 100;
-    }
-
     @PostConstruct
     void validatePagination() {
         if (pagination.defaultPage < 1
@@ -37,5 +28,14 @@ public class AppProperties {
                     + " max-page-size"
             );
         }
+    }
+
+    @Getter
+    @Setter
+    public static class Pagination {
+
+        private int defaultPage = 1;
+        private int defaultPageSize = 10;
+        private int maxPageSize = 100;
     }
 }

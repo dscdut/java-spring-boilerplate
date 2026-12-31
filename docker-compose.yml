@@ -19,29 +19,42 @@ services:
   backend:
     build:
       context: .
+      target: ${APP_BUILD_TARGET:-plain}
+      args:
+        COMPACT_HEADERS: ${COMPACT_HEADERS:-false}
     ports:
       - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
     environment:
       <<: *database-credentials
       POSTGRES_DB_SERVER_ADDRESS: db
       POSTGRES_DB_SERVER_PORT: 5432
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_ISSUER:
-      JWT_MIN_SECRET_BYTES:
-      JWT_EXPIRATION_MINUTES:
-      SWAGGER_ENABLED:
+      DB_POOL_SIZE:
+      DB_CONNECTION_TIMEOUT_MS:
+      DB_STATEMENT_TIMEOUT:
+      DB_LOCK_TIMEOUT:
+      SPRING_JPA_HIBERNATE_DDL_AUTO:
+
       VIRTUAL_THREADS_ENABLED:
       JDK_JAVA_OPTIONS: ${APP_JVM_OPTIONS:-}
-      SPRING_JPA_HIBERNATE_DDL_AUTO:
+
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ISSUER:
+      JWT_EXPIRATION_MINUTES:
+      JWT_MIN_SECRET_BYTES:
+
       CORS_ALLOWED_ORIGINS:
       CORS_ALLOWED_METHODS:
       CORS_ALLOWED_HEADERS:
       CORS_EXPOSED_HEADERS:
       CORS_ALLOW_CREDENTIALS:
       CORS_MAX_AGE:
+
       APP_PAGINATION_DEFAULT_PAGE:
       APP_PAGINATION_DEFAULT_PAGE_SIZE:
       APP_PAGINATION_MAX_PAGE_SIZE:
+
+      SWAGGER_ENABLED:
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:
     depends_on:
       db:
         condition: service_healthy

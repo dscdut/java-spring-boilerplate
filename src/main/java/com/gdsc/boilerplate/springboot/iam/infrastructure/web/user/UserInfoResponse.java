@@ -4,10 +4,4 @@ import tools.jackson.databind.PropertyNamingStrategies;
 import tools.jackson.databind.annotation.JsonNaming;
 
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-public record UserInfoResponse(
-    Long id,
-    String fullName,
-    String email,
-    RoleDto role
-) {
-}
+public record UserInfoResponse(Long id, String fullName, String email, RoleDto role) {}

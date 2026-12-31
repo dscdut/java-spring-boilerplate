@@ -2,6 +2,8 @@ package com.gdsc.boilerplate.springboot.shared.http.error;
 
 import com.gdsc.boilerplate.springboot.shared.config.AppProperties;
 import java.util.Locale;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
@@ -18,9 +20,7 @@ public class ErrorMessages {
         AppProperties appProperties
     ) {
         this.messageSource = messageSource;
-        this.defaultLocale = Locale.forLanguageTag(
-            appProperties.getDefaultLocale()
-        );
+        this.defaultLocale = Locale.forLanguageTag(appProperties.getDefaultLocale());
     }
 
     public String getMessage(ErrorDescriptor error, Object... parameters) {
@@ -28,17 +28,20 @@ public class ErrorMessages {
     }
 
     public String getMessage(
+        @Nullable
         Locale locale,
         ErrorDescriptor error,
         Object... parameters
     ) {
         Locale targetLocale = locale == null ? defaultLocale : locale;
 
-        return messageSource.getMessage(
-            error.messageKey(),
-            parameters,
-            error.defaultMessage(),
-            targetLocale
+        return Objects.requireNonNull(
+            messageSource.getMessage(
+                error.messageKey(),
+                parameters,
+                error.defaultMessage(),
+                targetLocale
+            )
         );
     }
 }

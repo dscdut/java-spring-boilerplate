@@ -11,10 +11,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 @Schema(name = "UserUpdateInformationRequest")
 public record UpdateProfileRequest(
-    @Pattern(
-        regexp = ValidationPatterns.FULL_NAME_REGEXP,
-        message = "{fullname_invalid}"
-    )
+    @Pattern(regexp = ValidationPatterns.FULL_NAME_REGEXP, message = "{fullname_invalid}")
     @Size(max = 255)
     @NotEmpty(message = "{fullname_not_empty}")
     @Schema(example = "Jane Doe")
@@ -22,11 +19,7 @@ public record UpdateProfileRequest(
 
     @Size(max = 255)
     @NotEmpty(message = "{email_not_empty}")
-    @Pattern(
-        regexp = ValidationPatterns.EMAIL_REGEXP,
-        message = "{email_invalid}"
-    )
+    @Pattern(regexp = ValidationPatterns.EMAIL_REGEXP, message = "{email_invalid}")
     @Schema(example = "jane.doe@example.com")
     String email
-) {
-}
+) {}

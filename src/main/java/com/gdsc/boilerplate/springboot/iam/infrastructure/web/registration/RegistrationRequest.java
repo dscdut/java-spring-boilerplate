@@ -11,10 +11,7 @@ import tools.jackson.databind.annotation.JsonNaming;
 
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public record RegistrationRequest(
-    @Pattern(
-        regexp = ValidationPatterns.FULL_NAME_REGEXP,
-        message = "{fullname_invalid}"
-    )
+    @Pattern(regexp = ValidationPatterns.FULL_NAME_REGEXP, message = "{fullname_invalid}")
     @Size(max = 255)
     @NotEmpty(message = "{fullname_not_empty}")
     @Schema(example = "Jane Doe")
@@ -22,17 +19,11 @@ public record RegistrationRequest(
 
     @Size(max = 255)
     @NotEmpty(message = "{email_not_empty}")
-    @Pattern(
-        regexp = ValidationPatterns.EMAIL_REGEXP,
-        message = "{email_invalid}"
-    )
+    @Pattern(regexp = ValidationPatterns.EMAIL_REGEXP, message = "{email_invalid}")
     @Schema(example = "jane.doe@example.com")
     String email,
 
-    @Pattern(
-        regexp = ValidationPatterns.PASSWORD_REGEXP,
-        message = "{password_invalid}"
-    )
+    @Pattern(regexp = ValidationPatterns.PASSWORD_REGEXP, message = "{password_invalid}")
     @NotEmpty(message = "{password_not_empty}")
     @MaxUtf8Bytes(PasswordPolicy.BCRYPT_MAX_BYTES)
     @Schema(example = "Password1")

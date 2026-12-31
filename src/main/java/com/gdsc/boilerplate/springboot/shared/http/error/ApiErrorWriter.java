@@ -3,36 +3,25 @@ package com.gdsc.boilerplate.springboot.shared.http.error;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
+@RequiredArgsConstructor
 public class ApiErrorWriter {
 
     private final JsonMapper mapper;
     private final ErrorMessages messageAccessor;
-
-    public ApiErrorWriter(
-        JsonMapper mapper,
-        ErrorMessages messageAccessor
-    ) {
-        this.mapper = mapper;
-        this.messageAccessor = messageAccessor;
-    }
 
     public void write(
         HttpServletResponse response,
         HttpStatus status,
         ErrorDescriptor error
     ) throws IOException {
-        write(
-            response,
-            status,
-            error.code(),
-            messageAccessor.getMessage(error)
-        );
+        write(response, status, error.code(), messageAccessor.getMessage(error));
     }
 
     public void write(
@@ -44,9 +33,6 @@ public class ApiErrorWriter {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        mapper.writeValue(
-            response.getWriter(),
-            ApiErrorResponse.of(code, message)
-        );
+        mapper.writeValue(response.getWriter(), ApiErrorResponse.of(code, message));
     }
 }

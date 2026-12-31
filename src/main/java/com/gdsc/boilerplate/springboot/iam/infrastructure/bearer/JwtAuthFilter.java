@@ -15,12 +15,12 @@ import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -44,54 +44,54 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return publicPostRequestMatcher.matches(request);
     }
 
+    public boolean hasBearerToken(HttpServletRequest request) {
+        return bearerToken(request) != null;
+    }
+
+    private @Nullable String bearerToken(HttpServletRequest request) {
+        String header = request.getHeader(jwtProperties.getHeaderName());
+        String prefix = jwtProperties.getTokenPrefix();
+        return header != null && header.startsWith(prefix)
+            ? header.substring(prefix.length())
+            : null;
+    }
+
+    // This filter runs before MVC and must clear the context and return a safe 500 on failure.
+    @SuppressWarnings("PMD.AvoidCatchingGenericException")
     @Override
     protected void doFilterInternal(
         HttpServletRequest req,
         HttpServletResponse res,
         FilterChain chain
     ) throws IOException, ServletException {
-        final String header = req.getHeader(jwtProperties.getHeaderName());
-        final String tokenPrefix = jwtProperties.getTokenPrefix();
-        if (header != null && header.startsWith(tokenPrefix)) {
-            final String authToken = header.substring(tokenPrefix.length());
+        String authToken = bearerToken(req);
+        if (authToken != null) {
             final Long userId;
             try {
                 userId = jwtTokens.getUserIdFromToken(authToken);
             } catch (JWTVerificationException | IllegalArgumentException e) {
                 SecurityContextHolder.clearContext();
-                entryPoint.commence(
-                    req,
-                    res,
-                    new BadCredentialsException("Invalid token", e)
-                );
+                entryPoint.commence(req, res, new BadCredentialsException("Invalid token", e));
                 return;
             }
-            final SecurityContext securityContext =
-                SecurityContextHolder.getContext();
+
+            var securityContext = SecurityContextHolder.getContext();
             if (securityContext.getAuthentication() == null) {
                 try {
                     final String role = users.findRoleNameByUserId(userId)
                         .orElseThrow(InvalidAuthException::new);
-                    final UsernamePasswordAuthenticationToken authentication =
-                        UsernamePasswordAuthenticationToken.authenticated(
-                            userId,
-                            null,
-                            List.of(new SimpleGrantedAuthority(role))
-                        );
+                    var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                        userId,
+                        null,
+                        List.of(new SimpleGrantedAuthority(role))
+                    );
                     authentication.setDetails(
                         new WebAuthenticationDetailsSource().buildDetails(req)
                     );
                     securityContext.setAuthentication(authentication);
-                } catch (
-                    InvalidAuthException
-                    | AuthenticationException e
-                ) {
+                } catch (InvalidAuthException | AuthenticationException e) {
                     SecurityContextHolder.clearContext();
-                    entryPoint.commence(
-                        req,
-                        res,
-                        new BadCredentialsException("Invalid token", e)
-                    );
+                    entryPoint.commence(req, res, new BadCredentialsException("Invalid token", e));
                     return;
                 } catch (RuntimeException e) {
                     SecurityContextHolder.clearContext();

@@ -34,9 +34,7 @@ public class RegistrationController {
         @RequestBody
         RegistrationRequest registrationRequest
     ) {
-        if (!registrationRequest
-            .password()
-            .equals(registrationRequest.confirmPassword())) {
+        if (!registrationRequest.password().equals(registrationRequest.confirmPassword())) {
             throw new InvalidSyntaxException("confirm_password", "MISMATCH");
         }
 
@@ -45,13 +43,7 @@ public class RegistrationController {
             registrationRequest.email(),
             registrationRequest.password()
         );
-        var response = new RegistrationResponse(
-            account.id(),
-            account.email(),
-            account.fullName()
-        );
-        return ResponseEntity.status(HttpStatus.CREATED).body(
-            new ApiResponse<>(response)
-        );
+        var response = new RegistrationResponse(account.id(), account.email(), account.fullName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new ApiResponse<>(response));
     }
 }

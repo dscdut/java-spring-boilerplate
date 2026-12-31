@@ -6,18 +6,24 @@ import com.gdsc.boilerplate.springboot.iam.infrastructure.persistence.UserReposi
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class AccountListService implements AccountListUseCase {
 
     private final UserRepository userRepository;
 
     @Override
-    @Transactional(readOnly = true)
     public Page<AccountView> getPage(Pageable pageable) {
         return userRepository.findAccounts(pageable);
+    }
+
+    @Override
+    public Slice<AccountView> getAfter(long afterId, Pageable pageable) {
+        return userRepository.findAccountsAfter(afterId, pageable);
     }
 }

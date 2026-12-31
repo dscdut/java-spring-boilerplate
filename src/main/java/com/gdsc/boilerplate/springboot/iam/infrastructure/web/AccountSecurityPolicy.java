@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 public class AccountSecurityPolicy implements SecurityPolicyCustomizer {
 
     private static final String ADMIN_ROUTES = "/admin/**";
+    private static final String CURSOR_ROUTE = "/users/cursor";
 
     @Override
     public void customize(
@@ -26,7 +27,7 @@ public class AccountSecurityPolicy implements SecurityPolicyCustomizer {
             .hasAuthority(AccountPolicy.ADMIN)
             .requestMatchers(EndpointRequest.to("metrics"))
             .hasAuthority(AccountPolicy.ADMIN)
-            .requestMatchers(ADMIN_ROUTES)
+            .requestMatchers(ADMIN_ROUTES, CURSOR_ROUTE)
             .hasAuthority(AccountPolicy.ADMIN)
             .requestMatchers(HttpMethod.PUT, "/users")
             .hasAuthority(AccountPolicy.MEMBER);
@@ -34,6 +35,6 @@ public class AccountSecurityPolicy implements SecurityPolicyCustomizer {
 
     @Override
     public List<String> protectedRoutePatterns() {
-        return List.of(ADMIN_ROUTES);
+        return List.of(ADMIN_ROUTES, CURSOR_ROUTE);
     }
 }

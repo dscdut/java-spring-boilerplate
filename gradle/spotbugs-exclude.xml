@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!-- A JPA association must retain the managed Role instance. -->
+    <Match>
+        <Class name="com.gdsc.boilerplate.springboot.iam.domain.model.User"/>
+        <Method name="assignRole"/>
+        <Field name="role"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+</FindBugsFilter>

@@ -17,6 +17,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OptimisticLockType;
 import org.hibernate.annotations.OptimisticLocking;
+import org.jspecify.annotations.Nullable;
 
 @Getter
 @Entity
@@ -36,10 +37,10 @@ public class User extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private @Nullable Long id;
 
-    @Column(nullable = false)
-    private String fullname;
+    @Column(name = "fullname", nullable = false)
+    private String fullName;
 
     @Column(nullable = false)
     private String email;
@@ -65,7 +66,7 @@ public class User extends BaseEntity {
             throw new IllegalArgumentException("New accounts must have MEMBER role");
         }
         User user = new User();
-        user.fullname = fullName;
+        user.fullName = fullName;
         user.email = email;
         user.password = passwordHash;
         user.role = memberRole;
@@ -73,7 +74,7 @@ public class User extends BaseEntity {
     }
 
     public void updateProfile(String fullName, String email) {
-        this.fullname = fullName;
+        this.fullName = fullName;
         this.email = email;
     }
 
