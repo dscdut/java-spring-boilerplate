@@ -2,23 +2,16 @@ package com.gdsc.boilerplate.springboot.integration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@TestPropertySource(
     properties = {
-        "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///swagger_disabled_test",
-        "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-        "spring.datasource.username=test",
-        "spring.datasource.password=test",
-        "jwt.secretKey=test-only-signing-key-for-integration-tests",
+        "test.database=swagger_disabled_test",
         "springdoc.api-docs.enabled=false",
         "springdoc.swagger-ui.enabled=false"
     })
-@AutoConfigureRestTestClient
-class SwaggerDisabledIT {
+class SwaggerDisabledIT extends PostgresIntegrationTest {
 
     @Autowired
     RestTestClient http;

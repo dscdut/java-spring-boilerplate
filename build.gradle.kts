@@ -95,6 +95,8 @@ rewrite {
     activeRecipe("org.openrewrite.java.RemoveUnusedImports")
 }
 
+tasks.processTestResources { from("docker-compose.yml") }
+
 tasks.test {
     useJUnitPlatform()
     outputs.file(layout.buildDirectory.file("spring-modulith-docs/components.puml"))
@@ -138,7 +140,6 @@ spotless {
             ".env.example",
             "gradle/*.xml",
             "Dockerfile",
-            "scripts/*.sql",
             "src/*/resources/application*.properties",
             "src/*/resources/messages/**/*.properties",
         )

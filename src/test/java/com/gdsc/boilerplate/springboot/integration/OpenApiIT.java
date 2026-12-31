@@ -5,24 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@TestPropertySource(
     properties = {
-        "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///openapi_test",
-        "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-        "spring.datasource.username=test",
-        "spring.datasource.password=test",
-        "jwt.secretKey=test-only-signing-key-for-integration-tests",
+        "test.database=openapi_test",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true"
     })
-@AutoConfigureRestTestClient
-class OpenApiIT {
+class OpenApiIT extends PostgresIntegrationTest {
 
     @Autowired
     RestTestClient http;

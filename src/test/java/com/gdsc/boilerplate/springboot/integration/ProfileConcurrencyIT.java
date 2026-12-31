@@ -25,31 +25,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@TestPropertySource(
     properties = {
-        "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///profiles_test",
-        "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-        "spring.datasource.username=test",
-        "spring.datasource.password=test",
-        "jwt.secretKey=test-only-signing-key-for-integration-tests",
+        "test.database=profiles_test",
         // One lock holder, three writers and one observer of pg_locks.
         "DB_POOL_SIZE=5",
         "DB_CONNECTION_TIMEOUT_MS=6000",
         "DB_STATEMENT_TIMEOUT=12s",
         "DB_LOCK_TIMEOUT=2s"
     })
-@AutoConfigureRestTestClient
 @Sql(statements = "delete from users", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
-class ProfileConcurrencyIT {
+class ProfileConcurrencyIT extends PostgresIntegrationTest {
 
     @Autowired
     RestTestClient http;
