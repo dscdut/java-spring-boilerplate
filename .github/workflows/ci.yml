@@ -158,31 +158,6 @@ jobs:
             docker compose exec -T backend test ! -e /app/app.aot
           fi
 
-          registration='{
-            "full_name": "First Admin",
-            "email": "admin@example.test",
-            "password": "Example123",
-            "confirm_password": "Example123"
-          }'
-          id=$(curl -fsS --json "$registration" "$base_url/auth/register" | jq -er '.data.id')
-
-          grant_admin() {
-            docker compose exec -T db psql -X -U smoke -d smoke \
-              -v account_id="$id" -v email="$1" < scripts/grant-admin.sql
-          }
-
-          if grant_admin wrong@example.test; then
-            exit 1
-          fi
-          grant_admin admin@example.test
-
-          credentials='{"email":"admin@example.test","password":"Example123"}'
-          token=$(curl -fsS --json "$credentials" "$base_url/auth/login" | jq -er '.data.token')
-          echo "::add-mask::$token"
-
-          curl -fsS -H "Authorization: Bearer $token" "$base_url/users/cursor" \
-            | jq -e --argjson id "$id" '.data.items[0].id == $id'
-
       - name: Scan the tested image for OS and Java vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         env:

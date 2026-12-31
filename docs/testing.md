@@ -237,8 +237,11 @@ PlantUML viewer or download the `module-diagram` artifact from CI.
 
 ### Containers and dependencies
 
-[CI](../.github/workflows/ci.yml) starts each Docker target with a fresh PostgreSQL
-database and checks registration, the admin grant, login and cursor pagination.
+[CI](../.github/workflows/ci.yml) starts each Docker target with a fresh PostgreSQL database.
+The smoke test checks `/actuator/health` without creating application accounts.
+The [integration tests](../src/test/java/com/gdsc/boilerplate/springboot/integration)
+cover registration, login, access rules and cursor pagination.
+
 The `plain` image must omit `app.aot`. The `aot` job requires the JVM to load
 the cache and checks its filename in the startup log. With no cache path,
 [`-XX:AOTMode=on`](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html)

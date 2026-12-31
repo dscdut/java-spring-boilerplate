@@ -17,37 +17,30 @@ import java.util.Map;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+@TestPropertySource(
     properties = {
         // Proxy the repository spy through its interface, not its generated Mockito class.
         "spring.aop.proxy-target-class=false",
-        "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///auth_test",
-        "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-        "spring.datasource.username=test",
-        "spring.datasource.password=test",
+        "test.database=auth_test",
         "app.pagination.max-page-size=12",
-        "jwt.secretKey=test-only-signing-key-for-integration-tests",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true"
     })
-@AutoConfigureRestTestClient
 @Import(AuthenticationIT.UnexpectedFailureEndpoint.class)
-class AuthenticationIT {
+class AuthenticationIT extends PostgresIntegrationTest {
 
     @Autowired
     private RestTestClient http;
